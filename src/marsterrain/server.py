@@ -8,7 +8,7 @@ from pathlib import Path
 from . import hirise
 from .app import App, settings_info
 
-TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png"}
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".bin": "application/octet-stream"}
 
 
 class Handler(BaseHTTPRequestHandler):

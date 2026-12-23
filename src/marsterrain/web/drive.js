@@ -1,7 +1,9 @@
-// Test drive: a simple rover on the terrain. It shows and checks the hazard map, it does not replace a physics simulation.
+// Test drive with the rover of physics.js
 const drive = (() => {
-  const SOFT_SAND = 4, TIPPED = 45, SOFT_SLIP = 0.6       // slip in soft sand is an assumption
-  let ground = null, rover, trail, guide = new THREE.Group(), points, state, keys = new Set(), touch = {}, frame = 0, last = 0, look = 'follow'
+  const SOFT_SAND = 4, SPEED = 0.6, FAST = 1.4, TURN = 1.7, CURVE = 1.2
+  const LOOKS = ['chase', 'front', 'free']
+  let ground = null, rover, car, trail, points, state, keys = new Set(), touch = {}, frame = 0, last = 0, look = 'chase', wanted = 0
+  const chase = { around: 0, up: 0.27, far: 1.45, heading: 0, moved: 0 }
 
   const at = (x, y) => {
     const { n, step, half, z } = ground
@@ -9,19 +11,18 @@ const drive = (() => {
     const j = Math.floor(u), i = Math.floor(v), a = u - j, b = v - i, k = i * n + j
     return (z[k] * (1 - a) + z[k + 1] * a) * (1 - b) + (z[k + n] * (1 - a) + z[k + n + 1] * a) * b
   }
+  const land = (x, y) => car.height(x / ground.size, y / ground.size) * ground.size       // also beyond the edge
   const hazard = (x, y) => {
-    const { n, step, half, code } = ground, c = i => Math.min(n - 1, Math.max(0, Math.round((i + half) / step)))
+    const { n, step, half, code } = ground
+    if (Math.max(Math.abs(x), Math.abs(y)) > half) return { level: -1 }
+    const c = i => Math.min(n - 1, Math.max(0, Math.round((i + half) / step)))
     const v = code[c(y) * n + c(x)]
     return { level: v % 4, kind: Math.floor(v / 4) }
   }
-  const wheels = p => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([f, s]) => {
-    const l = f * ground.length / 2, w = s * ground.width / 2, c = Math.cos(p.yaw), d = Math.sin(p.yaw)
-    return [p.x + l * c - w * d, p.y + l * d + w * c]
-  })
 
   // What the upside-down LiDAR has hit so far, one point per 5 cm cell. Directions are random because a Livox Mid-360 never repeats its pattern either.
-  const LIDAR = { x: 0.09, z: 0.28, low: -52, high: 7, range: 40, rate: 200000, noise: 0.02 }
-  const NIGHT = new THREE.Color(0x14100e), DAY = new THREE.Color(SKY)
+  const LIDAR = { x: 0.09, z: 0.2, low: -52, high: 7, range: 40, rate: 200000, noise: 0.02 }
+  const NIGHT = new THREE.Color(0x15191c)
   const VIEWS = { inset: 'points', points: 'terrain', terrain: 'inset' }
   const above = new THREE.PerspectiveCamera(50, 1, 0.05, 300)
   above.up.set(0, 0, 1)
@@ -62,11 +63,11 @@ const drive = (() => {
   }
   function measure(dt) {
     const { position, color } = scan.points.geometry.attributes, first = scan.count, cell = 2 * ground.half / scan.n
-    rover.updateMatrixWorld()
-    eye.set(LIDAR.x, 0, LIDAR.z).applyMatrix4(rover.matrixWorld)
+    rover.group.updateMatrixWorld()
+    eye.set(LIDAR.x, 0, LIDAR.z).applyMatrix4(rover.group.matrixWorld)
     for (let k = 0; k < LIDAR.rate * dt; k++) {
       const a = Math.random() * 2 * Math.PI, e = (LIDAR.low + Math.random() * (LIDAR.high - LIDAR.low)) * Math.PI / 180
-      ray.set(Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)).transformDirection(rover.matrixWorld)
+      ray.set(Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)).transformDirection(rover.group.matrixWorld)
       let r = hit()
       if (!r) continue
       r += 2 * LIDAR.noise * (Math.random() + Math.random() + Math.random() - 1.5)
@@ -87,190 +88,201 @@ const drive = (() => {
   }
   function present(mode) {
     scan.points.visible = mode !== 'terrain'
-    model.children.forEach(m => { if (!model.marks?.includes(m)) m.visible = mode !== 'points' })
-    scene.background = mode === 'points' ? NIGHT : DAY
-    scene.fog.color.copy(scene.background)
+    model.children.forEach(m => { m.visible = mode !== 'points' && !m.overview })
+    scene.background = mode === 'points' ? NIGHT : HAZE
   }
   // Main view, and in the corner the map as the LiDAR builds it
   function render() {
     present(show === 'points' ? 'points' : 'terrain')
     draw()
     if (show !== 'inset') return
-    const { clientWidth: W, clientHeight: H } = renderer.domElement, w = Math.min(380, 0.42 * W), h = 0.75 * w, k = ground.length, s = state
-    above.position.set(s.x - 7 * k * Math.cos(s.yaw), s.y - 7 * k * Math.sin(s.yaw), s.z + 9 * k)
-    above.lookAt(s.x + 2.5 * k * Math.cos(s.yaw), s.y + 2.5 * k * Math.sin(s.yaw), s.z)
+    const { clientWidth: W, clientHeight: H } = renderer.domElement, w = Math.round(Math.min(360, 0.4 * W)), h = Math.round(0.72 * w), k = ground.size, [x, y, z] = state.p, c = Math.cos(chase.heading), d = Math.sin(chase.heading)
+    above.position.set(x - 2.8 * k * c, y - 2.8 * k * d, z + 3.6 * k)
+    above.lookAt(x + k * c, y + k * d, z)
     above.aspect = w / h
     above.updateProjectionMatrix()
     present('points')
     renderer.setScissorTest(true)
-    renderer.setViewport(W - w - 14, 14, w, h)
-    renderer.setScissor(W - w - 14, 14, w, h)
+    renderer.setViewport(W - w - 12, 12, w, h)
+    renderer.setScissor(W - w - 12, 12, w, h)
     renderer.render(scene, above)
     renderer.setScissorTest(false)
     renderer.setViewport(0, 0, W, H)
   }
 
-  // Body on its four wheels: height, pitch (nose up) and roll (left side up)
-  function pose(p) {
-    const [fl, fr, rl, rr] = wheels(p).map(w => at(...w))
-    return { z: (fl + fr + rl + rr) / 4, pitch: Math.atan2((fl + fr - rl - rr) / 2, ground.length), roll: Math.atan2((fl + rl - fr - rr) / 2, ground.width) }
-  }
-  const tilt = q => Math.acos(Math.cos(q.pitch) * Math.cos(q.roll)) * 180 / Math.PI
-
-  function advance(dt, throttle, turn) {
-    const s = state, limit = values.step_limit
-    if (s.over) return
-    s.time += dt
-    const speed = ground.length * 2.5, rate = 1.6
-    s.v += Math.max(-3 * speed * dt, Math.min(3 * speed * dt, throttle * speed - s.v))
-    s.w += Math.max(-8 * dt, Math.min(8 * dt, (throttle < 0 ? -turn : turn) * rate - s.w))
-    const spots = wheels(s), soft = spots.filter(w => hazard(...w).kind === SOFT_SAND).length / 4
-    s.note = soft && Math.abs(s.v) > 0.01 ? 'slip' : ''
-    const go = s.v * (1 - SOFT_SLIP * soft), next = { x: s.x + go * dt * Math.cos(s.yaw), y: s.y + go * dt * Math.sin(s.yaw), yaw: s.yaw + s.w * dt }
-    const r = values.wheel / 2 * Math.sign(go), c = Math.cos(next.yaw), d = Math.sin(next.yaw)
-    const rise = wheels(next).map(([x, y], i) => at(x + r * c, y + r * d) - at(...spots[i]))
-    const edge = wheels(next).some(w => Math.max(Math.abs(w[0]), Math.abs(w[1])) > ground.half - 0.02)
-    if (edge) s.note = 'edge'
-    else if (Math.max(...rise) > limit) s.note = 'high'
-    else if (Math.min(...rise) < -limit) s.note = 'deep'
-    if (['edge', 'high', 'deep'].includes(s.note)) { s.v = 0; s.blocked += dt } else {
-      s.distance += Math.hypot(next.x - s.x, next.y - s.y)
-      Object.assign(s, next)
-    }
-    let q = pose(s)
-    const lean = tilt(q)
-    if (lean > values.slope_limit) {
-      s.note = 'steep'
-      const e = 0.05, gx = (at(s.x + e, s.y) - at(s.x - e, s.y)) / (2 * e), gy = (at(s.x, s.y + e) - at(s.x, s.y - e)) / (2 * e), g = Math.hypot(gx, gy) || 1
-      const slide = speed * Math.sin((lean - values.slope_limit) * Math.PI / 180) * 2 * dt, m = ground.half - ground.length
-      s.x = Math.max(-m, Math.min(m, s.x - gx / g * slide))
-      s.y = Math.max(-m, Math.min(m, s.y - gy / g * slide))
-      q = pose(s)
-    }
-    if (lean > TIPPED) { s.note = 'tipped'; s.over = true }
-    if (current.task && Math.hypot(s.x - current.task.goal.x, s.y - current.task.goal.y) < ground.length) { s.note = 'goal'; s.over = true }
-    Object.assign(s, q, { lean, under: hazard(s.x, s.y).level })
+  // Lengths are divided by the size of the rover, times by its root: a rover twice as long then moves like one twice as long
+  function advance(dt, throttle, turn, fast) {
+    const k = ground.size, s = state, before = s.p
+    car.run(dt / Math.sqrt(k), throttle * (fast ? FAST : SPEED), (throttle < 0 ? -turn : turn) * (throttle ? CURVE : TURN))
+    s.p = car.state.p.map(v => v * k)
+    const [x, y, z] = s.p, step = Math.hypot(x - before[0], y - before[1])
+    s.distance += step
+    s.speed += (step / dt - s.speed) * Math.min(1, 6 * dt)
+    s.lean = car.lean
+    s.under = hazard(x, y)
+    s.tipped = s.lean > 70 ? s.tipped + dt : 0
+    if (current.task && !s.arrived && Math.hypot(x - current.task.goal.x, y - current.task.goal.y) < 0.4 * k) s.arrived = s.distance
     const n = points.length / 3
-    if (Math.hypot(s.x - points[3 * n - 3], s.y - points[3 * n - 2]) > 0.1) points.push(s.x, s.y, s.z + 0.05)
+    if (Math.hypot(x - points[3 * n - 3], y - points[3 * n - 2]) > 0.08) points.push(x, y, land(x, y) + 0.015)
   }
 
-  function build() {
-    const g = new THREE.Group(), L = ground.length, W = ground.width, r = values.wheel / 2
-    const paint = c => new THREE.MeshLambertMaterial({ color: new THREE.Color(c).convertSRGBToLinear() })
-    const part = (shape, colour, x, y, z) => { const m = new THREE.Mesh(shape, paint(colour)); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m }
-    part(new THREE.BoxGeometry(L * 0.95, W * 0.6, r * 1.3), 0xe9e6df, 0, 0, r * 1.8)
-    part(new THREE.BoxGeometry(L * 0.3, W * 0.4, r * 0.5), 0x3b3f45, -L * 0.2, 0, r * 2.7)
-    part(new THREE.CylinderGeometry(r * 0.55, r * 0.55, r * 0.9, 20), 0x23272c, L * 0.18, 0, r * 3).rotation.x = Math.PI / 2
-    for (const f of [1, -1]) for (const s of [1, -1]) part(new THREE.CylinderGeometry(r, r, W * 0.18, 22), 0x2b2724, f * L / 2, s * W / 2, r)
-    return g
-  }
-
-  function place() {
-    const s = state
-    rover.position.set(s.x, s.y, s.z)
-    rover.rotation.set(s.roll, -s.pitch, s.yaw, 'ZYX')
-    const line = new THREE.BufferGeometry()
-    line.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-    trail.geometry.dispose()
-    trail.geometry = line
-    const c = Math.cos(s.yaw), d = Math.sin(s.yaw), k = ground.length
-    if (look === 'follow') {
-      const eye = new THREE.Vector3(s.x - 4.2 * k * c, s.y - 4.2 * k * d, 0)
-      eye.z = Math.max(s.z + 2.1 * k, at(eye.x, eye.y) + 0.8 * k)
-      camera.position.lerp(eye, state.fresh ? 1 : 0.12)
-      camera.lookAt(s.x + 1.5 * k * c, s.y + 1.5 * k * d, s.z + 0.3 * k)
-    } else if (look === 'rover') {
-      camera.position.set(s.x + 0.3 * k * c, s.y + 0.3 * k * d, s.z + values.wheel * 1.9)
-      camera.lookAt(s.x + 5 * k * c, s.y + 5 * k * d, s.z + values.wheel * 1.4 + 5 * k * Math.tan(s.pitch) * 0.6)
-    } else orbit.target.set(s.x, s.y, s.z)
+  function place(dt) {
+    const m = car.state.m, k = ground.size, [x, y, z] = state.p
+    rover.pose(car.state, k)
+    if (points.length / 3 !== trail.length) {
+      trail.length = points.length / 3
+      trail.geometry.dispose()
+      trail.geometry = new THREE.BufferGeometry()
+      trail.geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    }
+    const yaw = Math.atan2(m[1], m[0]), turn = Math.atan2(Math.sin(yaw - chase.heading), Math.cos(yaw - chase.heading))
+    if (state.lean < 70) chase.heading += turn * Math.min(1, 3.5 * dt)
+    camera.up.set(0, 0, 1)
+    if (look === 'chase') {
+      if (state.speed > 0.1 && performance.now() - chase.moved > 1500) chase.around *= 1 - Math.min(1, 1.5 * dt)
+      const a = chase.heading + Math.PI + chase.around, flat = chase.far * k * Math.cos(chase.up)
+      const eye = new THREE.Vector3(x + flat * Math.cos(a), y + flat * Math.sin(a), z + 0.1 * k + chase.far * k * Math.sin(chase.up))
+      eye.z = Math.max(eye.z, land(eye.x, eye.y) + 0.12 * k)
+      camera.position.lerp(eye, state.fresh ? 1 : Math.min(1, 9 * dt))
+      camera.lookAt(x, y, z + 0.22 * k)
+    } else if (look === 'front') {
+      const go = v => new THREE.Vector3(...[0, 1, 2].map(i => v[0] * m[i] + v[1] * m[3 + i] + v[2] * m[6 + i])).multiplyScalar(k)      // front camera, 15 degrees down
+      camera.position.set(x, y, z).add(go([0.165, 0, 0.044]))
+      camera.up.copy(go([0, 0, 1]))
+      camera.lookAt(camera.position.clone().add(go([0.966, 0, -0.259])))
+    } else {
+      const shift = new THREE.Vector3(x, y, z).sub(orbit.target)
+      orbit.target.add(shift)
+      camera.position.add(shift)
+      orbit.update()
+    }
     state.fresh = false
   }
 
   function report() {
-    const s = state, rows = [[t('driven'), num(s.distance) + ' m'], [t('mapped'), num(100 * scan.count / scan.n ** 2, 0) + ' %'], [t('tilt'), num(s.lean, 0) + '°'], [t('underground'), t(['safe', 'risky', 'impassable'][s.under])]]
-    $('driveFacts').textContent = rows.map(r => r.join(' ')).join('   ')
-    $('driveNote').textContent = s.note === 'goal' ? t('arrived')(num(s.distance), num(current.task.safe_path_m)) : s.note ? t('drive_' + s.note) : ''
-    $('driveNote').className = s.note === 'goal' ? 'good' : s.note ? 'warn' : ''
+    const s = state, level = ['safe', 'risky', 'impassable'][s.under.level] || 'outside'
+    const rows = [[t('speed'), num(s.speed < 0.02 ? 0 : s.speed, 2) + ' m/s'], [t('driven'), num(s.distance) + ' m'], [t('tilt'), num(s.lean, 0) + '°'],
+      [t('underground'), t(level) + (s.under.kind === SOFT_SAND ? ', ' + t('softsand') : ''), level], [t('mapped'), num(100 * scan.count / scan.n ** 2, 0) + ' %']]
+    $('driveFacts').replaceChildren(...rows.map(([a, b, mark]) => {
+      const r = document.createElement('tr'), [th, td] = [document.createElement('th'), document.createElement('td')]
+      th.textContent = a
+      td.textContent = b
+      if (mark) td.className = 'mark ' + mark
+      r.append(th, td)
+      return r
+    }))
+    $('driveNote').textContent = s.tipped > 0.8 ? t('tipped') : s.arrived ? t('arrived')(num(s.arrived)) : ''
+    $('driveUpright').classList.toggle('primary', s.tipped > 0.8)
   }
 
   function input() {
     const on = (...k) => k.some(x => keys.has(x) || touch[x]), pad = [...(navigator.getGamepads?.() || [])].find(Boolean), dead = v => Math.abs(v) < 0.12 ? 0 : v
     let throttle = on('w', 'arrowup') - on('s', 'arrowdown'), turn = on('a', 'arrowleft') - on('d', 'arrowright')
     if (pad) { throttle ||= -dead(pad.axes[1]); turn ||= -dead(pad.axes[0]) }
-    return [throttle, turn]
+    return [throttle, turn, on('shift') || pad?.buttons[7]?.pressed]
   }
   function tick(now) {
-    const dt = Math.min(0.05, (now - last) / 1000 || 0)
+    const dt = Math.max(0.001, Math.min(0.05, (now - last) / 1000 || 0))
     last = now
     advance(dt, ...input())
-    place()
+    place(dt)
     report()
-    if (look === 'free') orbit.update()
     measure(dt)
     render()
     frame = requestAnimationFrame(tick)
   }
 
   function reset() {
-    const a = current.task?.start || { x: 0, y: 0, yaw: 0 }
-    state = { x: a.x, y: a.y, yaw: a.yaw, v: 0, w: 0, distance: 0, time: 0, blocked: 0, note: '', over: false, fresh: true, lean: 0, under: 0 }
-    Object.assign(state, pose(state))
-    points = [state.x, state.y, state.z + 0.05]
+    const a = current.task?.start || { x: 0, y: 0, yaw: 0 }, k = ground.size
+    car.put(a.x / k, a.y / k, a.yaw)
+    car.run(0.6, 0, 0)
+    state = { p: car.state.p.map(v => v * k), distance: 0, speed: 0, lean: 0, under: hazard(a.x, a.y), tipped: 0, arrived: 0, fresh: true }
+    points = [a.x, a.y, at(a.x, a.y) + 0.015]
+    Object.assign(chase, { heading: a.yaw, around: 0 })
     newScan()
   }
+  // Back on the wheels at the same spot
+  function upright() {
+    const m = car.state.m, k = ground.size, flat = Math.hypot(m[0], m[1])
+    car.put(state.p[0] / k, state.p[1] / k, flat > 0.3 ? Math.atan2(m[1], m[0]) : chase.heading)
+    state.tipped = 0
+  }
+
   async function start() {
     stop()
-    const data = new Float32Array(await engine.ground(current.id)), n = data[0], step = data[1]
-    ground = { n, step, half: (n - 1) * step / 2, z: data.subarray(2, 2 + n * n), code: data.subarray(2 + n * n), length: values.rover_length, width: values.rover_width }
+    const mine = ++wanted, id = current.id
+    $('driveStart').disabled = true
+    try {
+      const [buffer, body] = await Promise.all([engine.ground(id), roverModel.build()]), data = new Float32Array(buffer), n = data[0], step = data[1]
+      if (mine !== wanted || id !== current.id) return
+      const size = values.rover_length / 0.4
+      ground = { n, step, size, half: (n - 1) * step / 2, z: data.subarray(2, 2 + n * n), code: data.subarray(2 + n * n) }
+      car = roverModel.terrain(ground.z, n, step, size, (x, y) => hazard(x * size, y * size).kind === SOFT_SAND)
+      rover = body
+    } finally { $('driveStart').disabled = false }
     reset()
-    rover = build()
-    trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(0x2f7fb8).convertSRGBToLinear() }))
+    trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(0x1f5f8b).convertSRGBToLinear() }))
     trail.frustumCulled = false
-    scene.add(rover, trail)
-    model.marks?.forEach(m => { m.visible = false })
-    if (current.task) {
-      guide = new THREE.Line(new THREE.BufferGeometry().setFromPoints(current.task.path.map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.03))), new THREE.LineBasicMaterial({ color: 0xffffff }))
-      scene.add(guide)
-      model.marks[2].visible = true
-    }
+    scene.add(rover.group, trail)
+    surroundings.driving(true)
     document.activeElement?.blur()
     $('drive').hidden = false
     document.body.classList.add('driving')
-    orbit.enabled = look === 'free'
+    setLook('chase')
     last = performance.now()
     frame = requestAnimationFrame(tick)
   }
   function stop() {
+    wanted++
     if (!ground) return
     cancelAnimationFrame(frame)
-    present('terrain')
-    scene.remove(rover, trail, guide, scan.points)
-    model?.marks?.forEach(m => { m.visible = true })
+    scene.remove(rover.group, trail, scan.points)
+    rover.dispose()
+    model?.children.forEach(m => { m.visible = true })
     ground = null
     keys.clear()
     $('drive').hidden = true
     document.body.classList.remove('driving')
+    camera.up.set(0, 0, 1)
     orbit.enabled = true
+    surroundings.driving(false)
     framed = 0
     home()
   }
-  function change() {
-    look = { follow: 'rover', rover: 'free', free: 'follow' }[look]
+  function setLook(next) {
+    look = next
     orbit.enabled = look === 'free'
-    if (look === 'free') camera.position.set(state.x - 2, state.y - 2, state.z + 2.5)
-    state.fresh = true
+    if (look === 'free') { orbit.target.set(...state.p); camera.up.set(0, 0, 1) }
+    camera.fov = look === 'front' ? 70 : 42
+    camera.near = 0.03
+    camera.updateProjectionMatrix()
+    $('driveCamera').value = look
+    if (state) state.fresh = true
   }
+  function switchView(next) { show = next; $('driveLidar').value = next }
 
-  function switchView() { show = VIEWS[show] }
+  const canvas = renderer.domElement
+  canvas.addEventListener('pointermove', e => {
+    if (!ground || look !== 'chase' || !e.buttons) return
+    chase.around -= e.movementX * 0.006
+    chase.up = Math.max(-0.05, Math.min(1.45, chase.up + e.movementY * 0.005))
+    chase.moved = performance.now()
+  })
+  canvas.addEventListener('wheel', e => {
+    if (!ground || look !== 'chase') return
+    e.preventDefault()
+    chase.far = Math.max(0.6, Math.min(12, chase.far * Math.exp(e.deltaY * 0.001)))
+  }, { passive: false })
 
-  const DRIVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
+  const DRIVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']
   addEventListener('keydown', e => {
-    if (!ground || /INPUT|SELECT/.test(e.target.tagName)) return
+    if (!ground || e.ctrlKey || e.metaKey || e.altKey) return
     const k = e.key.toLowerCase()
-    if (DRIVE_KEYS.includes(k)) { keys.add(k); e.preventDefault() }
-    if (k === 'c') change()
-    if (k === 'l') switchView()
-    if (k === 'r') reset()
+    if (DRIVE_KEYS.includes(k)) { keys.add(k); e.preventDefault(); document.activeElement?.blur() }
+    if (e.repeat) return
+    if (k === 'c') setLook(LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length])
+    if (k === 'l') switchView(VIEWS[show])
+    if (k === 'r') upright()
     if (k === 'escape') stop()
   })
   addEventListener('keyup', e => keys.delete(e.key.toLowerCase()))
@@ -279,10 +291,11 @@ const drive = (() => {
     b.onpointerdown = () => { touch[b.dataset.key] = true }
     b.onpointerup = b.onpointerleave = b.onpointercancel = () => { touch[b.dataset.key] = false }
   })
-  $('driveCamera').onclick = change
-  $('driveLidar').onclick = switchView
+  $('driveCamera').onchange = e => { setLook(e.target.value); e.target.blur() }
+  $('driveLidar').onchange = e => { switchView(e.target.value); e.target.blur() }
+  $('driveUpright').onclick = upright
   $('driveReset').onclick = reset
   $('driveStop').onclick = stop
   $('driveStart').onclick = () => start().catch(e => say(e.message, true))
-  return { start, stop, advance, get state() { return state }, measure, get scan() { return scan }, get active() { return !!ground } }
+  return { start, stop, advance, measure, get state() { return state }, get scan() { return scan }, get car() { return car }, get active() { return !!ground } }
 })()
