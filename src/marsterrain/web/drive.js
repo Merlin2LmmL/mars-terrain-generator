@@ -20,7 +20,7 @@ const drive = (() => {
   })
 
   // What the upside-down LiDAR has hit so far, one point per 5 cm cell. Directions are random because a Livox Mid-360 never repeats its pattern either.
-  const LIDAR = { x: 0.1, z: 0.29, low: -52, high: 7, range: 40, rate: 200000, noise: 0.02 }
+  const LIDAR = { x: 0.09, z: 0.28, low: -52, high: 7, range: 40, rate: 200000, noise: 0.02 }
   const NIGHT = new THREE.Color(0x14100e), DAY = new THREE.Color(SKY)
   const VIEWS = { inset: 'points', points: 'terrain', terrain: 'inset' }
   const above = new THREE.PerspectiveCamera(50, 1, 0.05, 300)
@@ -28,13 +28,22 @@ const drive = (() => {
   const colour = new THREE.Color(), ray = new THREE.Vector3(), eye = new THREE.Vector3()
   let scan = null, show = 'inset'
 
+  // Colours show the height above the plane through the terrain, otherwise a sloping terrain hides its own hills
+  function relief() {
+    const spots = [], half = ground.half * 0.98
+    for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) spots.push([i * half / 20, j * half / 20])
+    const z = spots.map(q => at(...q)), xx = spots.reduce((a, q) => a + q[0] * q[0], 0)
+    const [east, north] = [0, 1].map(k => spots.reduce((a, q, i) => a + q[k] * z[i], 0) / xx)
+    const above = spots.map((q, i) => z[i] - east * q[0] - north * q[1]).sort((a, b) => a - b)
+    return { east, north, lo: above[Math.floor(0.03 * above.length)], hi: above[Math.floor(0.97 * above.length)] }
+  }
+
   function newScan() {
     if (scan) scene.remove(scan.points)
     const n = Math.min(1200, Math.ceil(2 * ground.half / 0.05)), g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * n * n), 3))
     g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(3 * n * n), 3, true))
-    const [lo, hi] = ground.z.reduce(([a, b], h) => [Math.min(a, h), Math.max(b, h)], [Infinity, -Infinity])
-    scan = { n, lo, hi, count: 0, seen: new Uint8Array(n * n), points: new THREE.Points(g, new THREE.PointsMaterial({ size: 0.045, vertexColors: true })) }
+    scan = { n, ...relief(), count: 0, seen: new Uint8Array(n * n), points: new THREE.Points(g, new THREE.PointsMaterial({ size: 0.045, vertexColors: true })) }
     scan.points.frustumCulled = false
     scene.add(scan.points)
   }
@@ -66,7 +75,8 @@ const drive = (() => {
       if (scan.seen[c] !== 0) continue
       scan.seen[c] = 1
       position.setXYZ(scan.count, x, y, z)
-      colour.setHSL(0.68 * (1 - (z - scan.lo) / (scan.hi - scan.lo || 1)), 0.9, 0.55).convertSRGBToLinear()
+      const high = (z - scan.east * x - scan.north * y - scan.lo) / (scan.hi - scan.lo || 1)
+      colour.setHSL(0.68 * (1 - Math.max(0, Math.min(1, high))), 0.9, 0.55).convertSRGBToLinear()
       color.setXYZ(scan.count++, colour.r, colour.g, colour.b)
     }
     for (const b of [position, color]) {
@@ -113,7 +123,7 @@ const drive = (() => {
     s.time += dt
     const speed = ground.length * 2.5, rate = 1.6
     s.v += Math.max(-3 * speed * dt, Math.min(3 * speed * dt, throttle * speed - s.v))
-    s.w += Math.max(-8 * dt, Math.min(8 * dt, turn * rate - s.w))
+    s.w += Math.max(-8 * dt, Math.min(8 * dt, (throttle < 0 ? -turn : turn) * rate - s.w))
     const spots = wheels(s), soft = spots.filter(w => hazard(...w).kind === SOFT_SAND).length / 4
     s.note = soft && Math.abs(s.v) > 0.01 ? 'slip' : ''
     const go = s.v * (1 - SOFT_SLIP * soft), next = { x: s.x + go * dt * Math.cos(s.yaw), y: s.y + go * dt * Math.sin(s.yaw), yaw: s.yaw + s.w * dt }

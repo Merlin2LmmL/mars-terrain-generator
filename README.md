@@ -54,6 +54,9 @@ The report and `truth.npz` say for each point which of the two it is.
 "Test drive" puts a simple rover at the start. Drive with W A S D, the arrow keys or a gamepad. It stops at steps that are too high for your rover,
 slides on slopes that are too steep and slips in soft sand. This is for looking at a terrain and its truth map. For measurements use a physics simulation.
 
+The small picture shows what a LiDAR mounted upside down (field of view -52° to 7°) has mapped so far. L switches between this inset, the point cloud alone and
+the terrain alone.
+
 ![Test drive](docs/images/drive.jpg)
 
 Without the browser:
