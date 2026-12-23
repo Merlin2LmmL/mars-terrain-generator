@@ -68,64 +68,100 @@ class Rock:
     faces: np.ndarray
 
 
-def make_rock(x, y, d, ground, burial, angular, rng):
-    family = "angular" if rng.uniform() < angular else "round"
-    if family == "angular" and rng.uniform() < 0.3:
-        family = "flat"
-    shape = shapes(family)[rng.integers(24)]
-    tall = {"angular": 0.62, "flat": 0.28, "round": 0.55}[family] * rng.uniform(0.75, 1.3)
-    v = shape.vertices * [d, d, d * tall]
-    yaw, tilt = rng.uniform(0, 2 * np.pi), rng.normal(0, 0.16, 2)
-    c, s = np.cos(yaw), np.sin(yaw)
-    v = v @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
-    v[:, 2] += v[:, 0] * tilt[0] + v[:, 1] * tilt[1]
-    sunk = np.clip(rng.normal(burial, 0.15), 0.08, 0.85)
-    v[:, 2] += ground - v[:, 2].min() - sunk * np.ptp(v[:, 2])
-    return Rock(x, y, d, v, shape.faces)
+@lru_cache
+def packed(family):
+    """All shapes of a family as arrays of equal length."""
+    all_shapes = shapes(family)
+    fill = lambda a, n: np.pad(a, ((0, n - len(a)), (0, 0)), mode="edge")
+    v, f = max(len(s.vertices) for s in all_shapes), max(len(s.faces) for s in all_shapes)
+    return np.stack([fill(s.vertices, v) for s in all_shapes]), np.stack([fill(s.faces, f) for s in all_shapes])
 
 
-def upper_surface(rock, x, y):
-    """Top of the rock at the given points, -inf beside it."""
-    a, b, c = (rock.vertices[rock.faces[:, i]] for i in range(3))
+@dataclass
+class Group:
+    """Rocks of one family. Corners relative to x, y; z absolute."""
+    x: np.ndarray
+    y: np.ndarray
+    d: np.ndarray
+    vertices: np.ndarray
+    faces: np.ndarray
+
+    def pick(self, which):
+        return Group(self.x[which], self.y[which], self.d[which], self.vertices[which], self.faces[which])
+
+    def rocks(self):
+        for x, y, d, v, f in zip(self.x, self.y, self.d, self.vertices, self.faces):
+            used, corner = np.unique(f, return_inverse=True)
+            corner = corner.reshape(f.shape)
+            yield Rock(float(x), float(y), float(d), v[used], corner[np.sort(np.unique(corner, axis=0, return_index=True)[1])])
+
+
+def make(x, y, d, ground, burial, angular, u, g):
+    """Shapes, turns and sinks the rocks. u: five evenly, g: three normally distributed numbers per rock."""
+    family = np.where(u[:, 0] < angular, np.where(u[:, 1] < 0.3, 1, 0), 2)
+    out = []
+    for k, (name, tall) in enumerate((("angular", 0.62), ("flat", 0.28), ("round", 0.55))):
+        i = np.flatnonzero(family == k)
+        if not len(i):
+            continue
+        shape = (u[i, 2] * 24).astype(int)
+        v, f = (a[shape] for a in packed(name))
+        size = np.stack([d[i], d[i], d[i] * tall * (0.75 + 0.55 * u[i, 3])], 1)
+        v = v * size[:, None]
+        c, s = np.cos(2 * np.pi * u[i, 4])[:, None], np.sin(2 * np.pi * u[i, 4])[:, None]
+        vx, vy = v[..., 0] * c - v[..., 1] * s, v[..., 0] * s + v[..., 1] * c
+        vz = v[..., 2] + 0.16 * (vx * g[i, :1] + vy * g[i, 1:2])
+        low, high = vz.min(1), vz.max(1)
+        sunk = np.clip(burial + 0.15 * g[i, 2], 0.08, 0.85)
+        vz = vz + (ground[i] - low - sunk * (high - low))[:, None]
+        out.append(Group(x[i], y[i], d[i], np.stack([vx, vy, vz], -1), f))
+    return out
+
+
+def tops(groups, x, y, dx, most=2_000_000):
+    """Height of the highest rock at each point of the grid x, y; -inf where there is none."""
+    out = np.full((len(y), len(x)), -np.inf)
+    for g in groups:
+        reach = np.abs(g.vertices[..., :2]).max(1)
+        j0, i0 = np.ceil((g.x - reach[:, 0] - x[0]) / dx).astype(int), np.ceil((g.y - reach[:, 1] - y[0]) / dx).astype(int)
+        width = np.maximum((2 * reach.max(1) / dx).astype(int) + 1, 1)
+        order = np.argsort(width)
+        while len(order):
+            w = max(4, int(width[order[0]] * 1.35) + 1)
+            n = np.searchsorted(width[order], w, "right")
+            n = max(1, min(n, most // (g.faces.shape[1] * w * w)))
+            k, order = order[:n], order[n:]
+            _stamp(out, g.pick(k), i0[k], j0[k], w, x[0], y[0], dx)
+    return out
+
+
+def _stamp(out, g, i0, j0, w, x0, y0, dx):
+    a, b, c = (np.take_along_axis(g.vertices, g.faces[..., m, None], 1) for m in range(3))
     nrm = np.cross(b - a, c - a)
-    up, down = nrm[:, 2] > 1e-12, nrm[:, 2] < -1e-12
-
-    def planes(mask):
-        m, p = nrm[mask], a[mask]
-        return -(m[:, 0, None] * (x.ravel() - rock.x - p[:, 0, None])
-                 + m[:, 1, None] * (y.ravel() - rock.y - p[:, 1, None])) / m[:, 2, None] + p[:, 2, None]
-
-    top, bottom = planes(up).min(0), planes(down).max(0)
-    return np.where(top >= bottom, top, -np.inf).reshape(x.shape)
-
-
-def stamp(z, res, rock):
-    """Raises z to the rock where the rock is higher. Returns the changed slice and mask."""
-    n, m = z.shape
-    r = np.abs(rock.vertices[:, :2]).max(0) + res
-    i0, i1 = max(0, int((rock.y - r[1]) / res)), min(n, int((rock.y + r[1]) / res) + 2)
-    j0, j1 = max(0, int((rock.x - r[0]) / res)), min(m, int((rock.x + r[0]) / res) + 2)
-    if i0 >= i1 or j0 >= j1:
-        return None
-    y, x = np.mgrid[i0:i1, j0:j1] * res
-    top = upper_surface(rock, x, y)
-    part = z[i0:i1, j0:j1]
-    mask = top > part
-    part[mask] = top[mask]
-    return (slice(i0, i1), slice(j0, j1)), mask
+    nz = nrm[..., 2]
+    up, down = nz > 1e-12, nz < -1e-12
+    nz = np.where(up | down, nz, 1)
+    sx, sy = -nrm[..., 0] / nz, -nrm[..., 1] / nz
+    level = a[..., 2] - sx * a[..., 0] - sy * a[..., 1]
+    i, j = i0[:, None] + np.arange(w), j0[:, None] + np.arange(w)
+    px, py = x0 + j * dx - g.x[:, None], y0 + i * dx - g.y[:, None]
+    z = level[:, :, None, None] + (sy[:, :, None] * py[:, None])[..., None] + (sx[:, :, None] * px[:, None])[:, :, None]
+    top = np.where(up[:, :, None, None], z, np.inf).min(1)
+    bottom = np.where(down[:, :, None, None], z, -np.inf).max(1)
+    ii, jj = np.broadcast_arrays(i[:, :, None], j[:, None])
+    ok = (top >= bottom) & (ii >= 0) & (ii < out.shape[0]) & (jj >= 0) & (jj < out.shape[1])
+    np.maximum.at(out, (ii[ok], jj[ok]), top[ok])
 
 
-def place(diameters, weight, extent, rng, tries=24):
-    """Positions for rocks, denser where weight is high. Rocks above 0.6 m keep clear of each other."""
-    n = weight.shape[0]
-    options = rng.uniform(0, extent, (len(diameters), tries, 2))
-    cell = np.minimum((options / extent * n).astype(int), n - 1)
-    score = np.log(weight[cell[..., 1], cell[..., 0]] + 1e-12) + rng.gumbel(size=options.shape[:2])
-    pos = options[np.arange(len(diameters)), score.argmax(1)]
-    big = int(np.sum(diameters > 0.6))
-    for i in range(1, big):
-        for p in options[i, np.argsort(-score[i])]:
-            if np.all(np.hypot(*(pos[:i] - p).T) > 0.5 * (diameters[:i] + diameters[i])):
-                pos[i] = p
-                break
-    return pos
+def apart(x, y, d, big=0.6):
+    """False for rocks above 0.6 m that would lie on a larger one."""
+    keep = np.ones(len(d), bool)
+    large = np.flatnonzero(d > big)
+    if len(large) > 1:
+        from scipy.spatial import cKDTree
+        p = np.c_[x, y][large]
+        for a, b in cKDTree(p).query_pairs(d[large].max()):
+            a, b = large[a], large[b]
+            if np.hypot(x[a] - x[b], y[a] - y[b]) < 0.5 * (d[a] + d[b]):
+                keep[a if d[a] < d[b] else b] = False
+    return keep

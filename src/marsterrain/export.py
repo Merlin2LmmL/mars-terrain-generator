@@ -242,7 +242,7 @@ def report_text(r):
 
 
 def surface_parts(t, v, f, uv, rv, rf):
-    parts = [dict(name="ground", vertices=v, faces=f, uv=uv, texture=(look.colours(t)[::-1] * 255).astype(np.uint8))]
+    parts = [dict(name="ground", vertices=v, faces=f, uv=uv, texture=t.colours[::-1])]
     if len(rf):
         parts.append(dict(name="rocks", vertices=rv, faces=rf, colour=look.STONE_LINEAR, flat=True))
     return parts
@@ -294,7 +294,7 @@ def class_picture(t):
 
 def save_pictures(t, out):
     shade = look.hillshade(t.z, t.res)[..., None]
-    Image.fromarray((look.colours(t) * (0.25 + 0.95 * shade)).clip(0, 1).__mul__(255).astype(np.uint8)[::-1]).save(out / "view.png")
+    Image.fromarray((t.colours * (0.25 + 0.95 * shade)).clip(0, 255).astype(np.uint8)[::-1]).save(out / "view.png")
     Image.fromarray(class_picture(t)[::-1]).save(out / "classes.png")
 
 

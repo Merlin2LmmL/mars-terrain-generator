@@ -38,7 +38,7 @@ def heights(monkeypatch):
     z = np.random.default_rng(1).normal(-2500, 3, (40, 50)).astype("<f4")
     z[3, 5] = -3.4028227e38
     data = tiff(z)
-    monkeypatch.setattr(cog, "get", lambda url, start=None, end=None: data[start:end])
+    monkeypatch.setattr(cog, "get_many", lambda parts: [data[start:end] for _, start, end in parts])
     return z
 
 

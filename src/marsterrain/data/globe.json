@@ -1,0 +1,74 @@
+{
+ "elevation": {
+  "type": "<i2",
+  "factor": 1,
+  "offset": 0,
+  "empty": -32768,
+  "unit": "m",
+  "low": -8000,
+  "high": 12000,
+  "source": "mola",
+  "de": "Höhe",
+  "en": "Elevation"
+ },
+ "slope": {
+  "type": "u1",
+  "factor": 0.2,
+  "offset": 0,
+  "empty": 255,
+  "unit": "°",
+  "low": 0,
+  "high": 15,
+  "source": "mola",
+  "de": "Neigung",
+  "en": "Slope"
+ },
+ "rocks": {
+  "type": "u1",
+  "factor": 1,
+  "offset": 0,
+  "empty": 0,
+  "unit": "%",
+  "low": 0,
+  "high": 30,
+  "source": "nowicki2007",
+  "de": "Steinhäufigkeit",
+  "en": "Rock abundance"
+ },
+ "inertia": {
+  "type": "u1",
+  "factor": 3,
+  "offset": 0,
+  "empty": 0,
+  "unit": "J m⁻² K⁻¹ s⁻½",
+  "low": 30,
+  "high": 450,
+  "source": "christensen2001",
+  "de": "Thermische Trägheit",
+  "en": "Thermal inertia"
+ },
+ "dust": {
+  "type": "u1",
+  "factor": 0.001,
+  "offset": 0.8,
+  "empty": 0,
+  "unit": "",
+  "low": 0.92,
+  "high": 0.98,
+  "source": "ruff2002",
+  "de": "Staubindex",
+  "en": "Dust cover index"
+ },
+ "albedo": {
+  "type": "u1",
+  "factor": 0.002,
+  "offset": 0,
+  "empty": 0,
+  "unit": "",
+  "low": 0.1,
+  "high": 0.3,
+  "source": "christensen2001",
+  "de": "Albedo",
+  "en": "Albedo"
+ }
+}

@@ -38,13 +38,8 @@ def make_one(job):
                 risky=r["result"]["risky"], safe_path_m=task.get("safe_path_m"), straight_line_m=task.get("straight_line_m"), rocks=t.info["rocks"])
 
 
-def single_thread():
-    from . import relief
-    relief.WORKERS = 1
-
-
 def pool(jobs=None):
-    return ProcessPoolExecutor(jobs or max(1, os.cpu_count() // 2), multiprocessing.get_context("spawn"), single_thread)
+    return ProcessPoolExecutor(jobs or max(1, os.cpu_count() // 2), multiprocessing.get_context("spawn"))
 
 
 def main(argv=None):

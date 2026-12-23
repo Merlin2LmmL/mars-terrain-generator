@@ -1,18 +1,18 @@
-"""Large-scale shape: random fields with the roughness of real Mars windows."""
+"""Large-scale shape: noise layers with the roughness of real Mars windows."""
 import json
 from functools import lru_cache
 from importlib import resources
 
 import numpy as np
-from scipy import fft
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.optimize import nnls
 
-from .stats import plane, radial_psd, structure_function
+from .noise import layer_psd
+from .stats import radial_psd, structure_function
 
-WORKERS = -1        # threads for the transforms; batches use one per process
 SMOOTH = 1.0        # m; measured shapes are kept above about 4 m
-WINDOW = 256.0      # m; size of the real windows
 RELIABLE = 5.0      # m; the HiRISE models are smoothed below this wavelength
+LONGEST = 128.0     # m between the random numbers of the longest waves
+SHORTEST = 0.05
 
 
 @lru_cache
@@ -48,117 +48,46 @@ def draw_tilt(region, psd, rng):
     return windows[rng.choice(near)]["tilt"] * np.array([np.cos(a), np.sin(a)])
 
 
-def level_for_slope(region, psd, slope, rng):
-    """Factor that makes a spectrum as rough as a real window with about the given slope."""
-    windows = [w for w in reference(region)["windows"] if not w["held_out"]]
-    near = np.argsort(np.abs(np.log([w["tilt"] for w in windows]) - np.log(max(slope, 1e-3))))[:len(windows) // 8]
-    return np.exp(np.mean(np.log(windows[rng.choice(near)]["psd"][:len(psd)])) - np.mean(np.log(psd)))
-
-
-def domain(length, n, res):
-    """Cells per side of a periodic domain of at least the given length. n x res fits in, and it splits evenly for coarse previews."""
-    return 12 * fft.next_fast_len(int(np.ceil(max(length / res, n) / 12)))
-
-
-def random_waves(m, rng):
-    """Complex amplitudes of all waves on an m x m domain (rfft2 layout, mean power 1).
-
-    Drawn from long to short waves in shells, so a finer grid adds detail and keeps the rest.
-    """
-    seeds = rng.integers(2**63, size=16)
-    half = m // 2
-    c = np.zeros((m, half + 1), complex)
-    lo, hi = 0, 1
-    for seed in seeds:
-        draw = np.random.default_rng(seed).standard_normal((2, 2 * hi, hi)) / np.sqrt(2)
-        i = np.arange(-hi, hi)
-        ok = np.abs(i) < half
-        j = min(hi, half)
-        block = (draw[0] + 1j * draw[1])[ok][:, :j]
-        new = np.maximum(np.abs(i[ok])[:, None], np.arange(j)[None]) >= lo
-        rows = i[ok] % m
-        c[rows, :j] = np.where(new, block, c[rows, :j])
-        if hi >= half:
-            break
-        lo, hi = hi, 2 * hi
-    k = np.arange(1, half)
-    c[m - k, 0] = np.conj(c[k, 0])
-    c[0, 0] = 0
-    return c
-
-
-def field(amplitude, m, n, res, rng):
-    """n x n cells of the periodic field with sqrt(power spectral density) = amplitude(frequency)."""
-    f = np.hypot(fft.fftfreq(m, res)[:, None], fft.rfftfreq(m, res)[None, :])
-    f[0, 0] = f[0, 1]
-    return fft.irfft2(random_waves(m, rng) * amplitude(f) * (m / res), s=(m, m), workers=WORKERS)[:n, :n]
-
-
-def synth_field(freq, psd, n, res, rng, coarse=1):
-    """Gaussian field whose spectrum follows (freq, psd), continued as a power law towards short waves.
-
-    The spectra were measured after removing the tilt of each window, so the tilt over one window is removed here too.
-
-    coarse: draws the field of an n x n grid with spacing res only at every coarse-th cell.
-    """
+def power_law(freq, psd):
+    """Power spectral density as a function: the measured values, continued as a power law towards short waves."""
     lf, lp = np.log(freq), np.log(psd)
     tail = np.polyfit(lf[-4:], lp[-4:], 1)[0]
 
-    def amplitude(f):
-        logf = np.log(f)
-        p = np.where(logf > lf[-1], lp[-1] + tail * (logf - lf[-1]), np.interp(logf, lf, lp))
-        return np.where(f < freq[0] * 0.7, 0, np.exp(p / 2))
-
-    m = domain(1.3 * max(n * res, WINDOW), n, res)
-    cell, small = res * coarse, (n - 1) // coarse + 1
-    wide = max(small, int(WINDOW / cell))
-    z = field(amplitude, m // coarse, wide, cell, rng)
-    k = max(1, int(1 / cell))
-    gx, gy = plane(z[:int(WINDOW / cell):k, :int(WINDOW / cell):k])[1] / k
-    i = np.arange(small)
-    return z[:small, :small] - gx * i[None, :] - gy * i[:, None]
+    def density(f):
+        x = np.log(f)
+        return np.exp(np.where(x > lf[-1], lp[-1] + tail * (x - lf[-1]), np.interp(x, lf, lp)))
+    return density
 
 
-def real_base(s, full, res, coarse, rng):
-    """Shape of a real place: measured waves stay, shorter ones than the model can show are added.
+def octaves(density, longest=LONGEST, shortest=SHORTEST):
+    """Spacings and heights of noise layers whose sum has the given power spectral density."""
+    spacing = longest / 2.0**np.arange(int(np.log2(longest / shortest)) + 1)
+    f = np.geomspace(0.35 / longest, 0.3 / spacing[-1], 5 * len(spacing))
+    share = np.stack([layer_psd(f, h, k == 0) for k, h in enumerate(spacing)], 1) / density(f)[:, None]
+    return [(h, np.sqrt(p)) for h, p in zip(spacing, nnls(share, np.ones(len(f)))[0])]
 
-    The added ones continue the power law that the place itself follows between 5 m and 30 m.
-    Returns heights and a mask of interpolated cells.
+
+@lru_cache
+def slope_law(region):
+    """How rough the ground is on slopes: mean log power = a + b log(slope), scatter, and the measured range of slopes."""
+    windows = [w for w in reference(region)["windows"] if not w["held_out"]]
+    count = np.sum(np.sqrt(np.array(reference(region)["psd_bins"])[1:] * np.array(reference(region)["psd_bins"])[:-1]) <= 1 / RELIABLE)
+    slope = np.log([w["tilt"] for w in windows])
+    rough = np.array([np.mean(np.log(w["psd"][:count])) for w in windows])
+    b, a = np.polyfit(slope, rough, 1)
+    return a, b, np.std(rough - a - b * slope), np.exp(np.percentile(slope, [2, 98]))
+
+
+def missing_detail(z):
+    """Power spectral density of the waves that a model with a 1 m grid cannot show.
+
+    They continue the power law that the place itself follows between 5 m and 30 m.
     """
-    from .hirise import place
-    margin = 10.0
-    size = (full - 1) * res
-    z, gaps = place(*s.location(), size + 2 * margin)
-    n = (full - 1) // coarse + 1
-    at = np.meshgrid(*[margin + np.arange(n) * res * coarse] * 2, indexing="ij")
-    base = map_coordinates(gaussian_filter(z, SMOOTH), at, order=3)
     bins = np.geomspace(1 / 30, 1 / RELIABLE, 7)
     f, p = np.sqrt(bins[1:] * bins[:-1]), radial_psd(z, 1.0, bins)
     ok = np.isfinite(p)
     tail, level = np.polyfit(np.log(f[ok]), np.log(p[ok]), 1)
-
-    def amplitude(f):
-        kept = np.exp(-2 * (np.pi * SMOOTH * f)**2)
-        return np.exp((level + tail * np.log(f)) / 2) * np.sqrt(1 - kept**2) * (f > 1 / 12)
-
-    m = domain(1.3 * size, full, res)
-    fine = field(amplitude, m // coarse, n, res * coarse, rng)
-    return base - base.min() + fine, map_coordinates(gaps.astype(float), at, order=0) > 0.5
-
-
-def smooth_noise(n, res, wavelength, rng, octaves=1):
-    """Unit-variance noise with features of about the given wavelength (m)."""
-    f0 = 1 / wavelength
-
-    def amplitude(f):
-        return sum(0.25**i * np.exp(-((f - f0 * 2**i) / (0.6 * f0 * 2**i))**2) for i in range(octaves)) / f0
-
-    # the domain length must not depend on the grid spacing
-    length = 12 * np.ceil(((n - 1) * res + 2 * wavelength) / 12)
-    m = 2 * fft.next_fast_len(int(np.ceil(length / res / 2)))
-    z = field(amplitude, m, n, length / m, rng)
-    total = np.hypot(fft.fftfreq(256, 1 / (16 * f0))[:, None], fft.fftfreq(256, 1 / (16 * f0))[None, :])
-    return z / np.sqrt(np.sum(amplitude(total)**2) * (16 * f0 / 256)**2)
+    return lambda f: np.exp(level + tail * np.log(f)) * np.maximum(1 - np.exp(-4 * (np.pi * SMOOTH * f)**2), 1e-3)
 
 
 def compare(t, region):

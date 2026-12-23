@@ -1,18 +1,16 @@
 """Reads the HiRISE terrain models published by USGS Astrogeology (CC0, doi:10.5066/P9VQTS7V)."""
 import json
-import os
 from functools import lru_cache
 from importlib import resources
-from pathlib import Path
 
 import numpy as np
 from scipy.ndimage import distance_transform_edt, map_coordinates
 
 from .cog import Cog
-from .net import get
+from .net import CACHE
+from .noise import sample
 
 BASE = "https://astrogeo-ard.s3-us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/"
-CACHE = Path(os.environ.get("MARS_TERRAIN_CACHE", Path.home() / ".cache" / "mars-terrain"))
 GRID = {"A": 0.25, "B": 0.5, "C": 1.0, "D": 2.0}   # fifth letter of the product name
 RADIUS = 3396190.0                                  # m, sphere used by the map projection
 
@@ -93,6 +91,17 @@ def place(product, lon, lat, size_m, cell=1.0):
         z = z[tuple(distance_transform_edt(gaps, return_distances=False, return_indices=True))]
     at = np.meshgrid(row - r0, col - c0, indexing="ij")
     return map_coordinates(z, at, order=3, mode="nearest"), map_coordinates(gaps.astype(float), at, order=1, mode="nearest") > 0.01
+
+
+def heights(product, lon, lat, cell=1.0):
+    """Heights in m at points given in degrees, from the level of the file that suits the grid spacing. NaN in gaps and outside."""
+    ds = open_model(product)
+    across = [ds.res * ds.width / t[256][0] for t in ds.levels]
+    level = max(i for i, c in enumerate(across) if i == 0 or c <= 1.05 * cell)
+    u = (np.radians(lon) * RADIUS - ds.left) / across[level] - 0.5
+    v = (ds.top - np.radians(lat) * RADIUS) / across[level] - 0.5
+    c0, r0 = int(np.floor(u.min())) - 1, int(np.floor(v.min())) - 1
+    return sample(ds.read(c0, r0, int(np.floor(u.max())) + 3 - c0, int(np.floor(v.max())) + 3 - r0, level).astype(float), v - r0, u - c0)
 
 
 def random_place(size_m, rng, tries=40):

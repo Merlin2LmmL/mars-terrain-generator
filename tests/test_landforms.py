@@ -1,7 +1,12 @@
 import numpy as np
 import pytest
 
-from marsterrain import landforms, relief
+from marsterrain import landforms
+from marsterrain.noise import smooth
+
+KEY = (0, 0)
+X = np.arange(400) * 0.1
+noise = lambda name, wavelength, octaves=1: smooth(KEY, name, X, X, wavelength, octaves)
 
 
 def test_crater_depths_match_the_literature():
@@ -10,14 +15,20 @@ def test_crater_depths_match_the_literature():
 
 
 def test_crater_is_carved():
-    dz, _ = landforms.craters(400, 0.1, [[20, 20, 12, 0.0]], np.random.default_rng(0))
+    dz, _ = landforms.craters(X, X, [[20, 20, 12, 0.0, *[0.5] * 11]])
     assert dz.min() == pytest.approx(-landforms.crater_depth(12, 0), rel=0.05)
     assert 0.2 < dz.max() < 0.6
 
 
+def test_crater_numbers():
+    t = landforms.draw_craters(100 * 1e4, 2.0, 0.5, np.random.default_rng(0))
+    assert np.sum(t[:, 0] > 5) == pytest.approx(200, abs=45) and np.sum(t[:, 0] > 10) == pytest.approx(50, abs=22)
+
+
 def test_ledges_make_steps_of_the_wanted_height():
-    y, x = np.mgrid[0:800, 0:800] * 0.1
-    out, mask = landforms.ledges(0.06 * x, 0.1, 1.5, 1.0, np.random.default_rng(2))
+    x = np.arange(800) * 0.1
+    z = np.tile(0.06 * x, (800, 1))
+    out, mask = landforms.ledges(z, z, 1.5, 1.0, 0.3, lambda name, wavelength, octaves=1: smooth(KEY, name, x, x, wavelength, octaves))
     rise = out[:, 8:] - out[:, :-8]           # over 0.8 m
     assert np.percentile(rise, 99.5) > 0.7
     assert mask.max() > 0.9
@@ -25,37 +36,23 @@ def test_ledges_make_steps_of_the_wanted_height():
 
 def test_no_ledges_when_switched_off():
     z = np.random.default_rng(0).normal(size=(50, 50))
-    assert landforms.ledges(z, 0.1, 0, 1, None)[0] is z
-
-
-def test_fill_level_covers_the_share():
-    bed = relief.smooth_noise(300, 0.2, 10, np.random.default_rng(1))
-    assert np.mean(landforms.fill_level(bed, 0.2, 5, 0.4) > bed) == pytest.approx(0.4, abs=0.01)
+    assert landforms.ledges(z, z, 0, 1, 0, None)[0] is z
 
 
 def test_ripple_spacing_and_direction():
-    z = landforms.ripples(1024, 0.1, 3.0, 0.2, 0, np.random.default_rng(0))
+    x = np.arange(1024) * 0.1
+    z = landforms.ripples(x, x, 3.0, 0.2, 0, lambda name, wavelength, octaves=1: smooth(KEY, name, x, x, wavelength, octaves))
     p = np.abs(np.fft.rfft(z - z.mean(), axis=1))**2
     f = np.fft.rfftfreq(1024, 0.1)
     assert 2.0 < 1 / np.sum(f * p.mean(0)) * p.mean(0).sum() < 3.6
     assert z.min() >= 0 and z.max() <= 0.2 * 1.01
 
 
-def test_field_has_the_requested_spectrum():
-    from marsterrain import stats
-    f = np.geomspace(0.005, 0.2, 10)
-    p = 1e-3 * f**-3.2
-    z = np.mean([stats.radial_psd(relief.synth_field(f, p, 512, 0.5, np.random.default_rng(i)), 0.5, np.array([0.02, 0.04, 0.08, 0.16, 0.5])) for i in range(4)], 0)
-    want = 1e-3 * np.array([0.03, 0.06, 0.12, 0.3])**-3.2
-    assert np.all(np.abs(np.log(z / want)) < 0.45)
-
-
 def test_slabs_are_flat_plates():
-    y, x = np.mgrid[0:400, 0:400] * 0.05
-    bed = 0.3 * np.sin(x) * np.sin(y)
+    bed = 0.3 * np.sin(X)[None, :] * np.sin(X)[:, None]
     where = np.zeros((400, 400), bool)
     where[:, 200:] = True
-    out = landforms.slabs(bed, 0.05, 2.0, np.random.default_rng(0), where)
+    out = landforms.slabs(bed, X, X, 2.0, KEY, where, noise, lambda x, y: 0.3 * np.sin(x) * np.sin(y))
     assert np.array_equal(out[:, :200], bed[:, :200])
     bend = lambda z: np.median(np.abs(z[:, 200:-2] - 2 * z[:, 201:-1] + z[:, 202:]))
     assert bend(out) < 0.5 * bend(bed)

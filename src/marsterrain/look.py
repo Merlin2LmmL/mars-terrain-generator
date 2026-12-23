@@ -2,30 +2,34 @@
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from .hazards import BEDROCK, ROCK, SAND
-from .relief import smooth_noise
+from .hazards import ROCK, SAND
+from .noise import lattice, smooth
 
 DUST, SANDY, SLAB, STONE = (np.array(c) for c in ((0.67, 0.50, 0.35), (0.47, 0.36, 0.27), (0.72, 0.58, 0.43), (0.40, 0.32, 0.26)))
 STONE_LINEAR = tuple(float(c)**2.2 for c in STONE)      # glTF colour factors are linear
+COVERED = 0.55                                           # largest share of dust
 
 
-def colours(t):
-    """RGB image (0..1), same grid as the terrain."""
-    n = t.z.shape[0]
-    dx = t.res * t.settings.scale
-    rng = np.random.default_rng([t.settings.seed, 77])
-    m = t.material
-    c = np.empty((n, n, 3))
-    c[:] = DUST
-    c[m == SAND], c[m == BEDROCK], c[m == ROCK] = SANDY, SLAB, STONE
-    c = np.stack([gaussian_filter(c[..., i], 0.7) for i in range(3)], -1)
-    dusty = 0.5 + 0.22 * smooth_noise(n, dx, 12, rng, 3) - 6 * (gaussian_filter(t.z, 2) - gaussian_filter(t.z, 12)) / max(t.res * 25, 1e-6) * 0.1
-    dusty = np.clip(dusty, 0, 1)[..., None] * np.where(m == ROCK, 0.35, 0.55)[..., None]
+def average(shares):
+    """Mean colour for the given shares of regolith, sand and bedrock, for the view from afar."""
+    c = sum(share * colour for share, colour in zip(shares, (DUST, SANDY, SLAB)))
+    return c * (1 - 0.5 * COVERED) + DUST * 0.5 * COVERED
+
+
+def colours(key, x, y, dx, z, material, mean=None):
+    """RGB image (0..1) on the grid x, y. mean: one colour for grids that are too wide for sand and rocks."""
+    noise = lambda name, wavelength, octaves: smooth(key, name, x, y, wavelength, octaves)
+    if mean is not None:
+        return np.clip(mean * (1 + 0.04 * noise("tone", max(60.0, 6 * dx), 3))[..., None], 0, 1)
+    c = np.array([DUST, SANDY, SLAB, STONE])[material]      # same order as in hazards
+    c = np.stack([gaussian_filter(c[..., i], 0.7, truncate=3) for i in range(3)], -1)
+    rough = gaussian_filter(z, 2, truncate=3) - gaussian_filter(z, 6, truncate=3)
+    dusty = np.clip(0.5 + 0.22 * noise("dust", 12.0, 3) - 0.05 * rough / dx, 0, 1)[..., None]
+    dusty = dusty * np.where(material == ROCK, 0.35, COVERED)[..., None]
     c = c * (1 - dusty) + DUST * dusty
-    grain = rng.standard_normal((n, n))
-    gravel = (grain > 2.2) & (m != SAND) & (m != ROCK)
-    c *= (1 + 0.035 * grain + 0.03 * smooth_noise(n, dx, 3, rng, 3))[..., None]
-    c[gravel] *= 0.82
+    grain = lattice(key, "grain", round(y[0] / dx), round(x[0] / dx), len(y), len(x))
+    c = c * (1 + 0.035 * grain + 0.03 * noise("tone", 3.0, 3))[..., None]
+    c[(grain > 2.2) & (material != SAND) & (material != ROCK)] *= 0.82
     return np.clip(c, 0, 1)
 
 
