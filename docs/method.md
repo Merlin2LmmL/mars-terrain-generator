@@ -79,7 +79,7 @@ Height differences over 4 to 64 m, relief and skewness of 60 generated terrains 
 - The roughness was fitted in Jezero and Gale. Elsewhere, for example on young lava or near the poles, it is an extrapolation.
 - Generated terrain is less asymmetric than real terrain: its skewness varies less. Valleys, dunes and layered scarps larger than the listed landforms only appear at real places.
 - Soft sand has low friction, but wheels do not sink in.
-- The rock abundance proposed in the map is a mean over about 7 km.
+- The rock abundance proposed in the map is a mean over about 7 km. It comes from thermal data, which count exposed bedrock as rock, so it can be too high.
 - Colours are for orientation and are not calibrated.
 
 ## 9. Reproducing a terrain
