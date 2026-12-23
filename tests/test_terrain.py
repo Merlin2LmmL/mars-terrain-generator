@@ -62,6 +62,13 @@ def test_export(tmp_path):
     assert "10.1016/j.pss.2021.105301" in (tmp_path / "report.md").read_text()
 
 
+def test_start_looks_where_the_way_is_free():
+    t = terrain.generate(Settings(seed=1, **SMALL))
+    yaw = export.task_dict(t)["start"]["yaw"]
+    ways = [export.free_way(t, w) for w in np.radians(np.arange(0, 360, 30))]
+    assert export.free_way(t, yaw) >= 0.9 * max(ways) > t.settings.rover_length
+
+
 def test_batch(tmp_path):
     assert cli.main(["batch", "--count", "2", "--size", "8", "--res", "0.05", "--out", str(tmp_path), "--jobs", "2"]) == 0
     assert len((tmp_path / "index.csv").read_text().splitlines()) == 3

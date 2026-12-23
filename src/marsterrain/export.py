@@ -9,7 +9,7 @@ from PIL import Image
 from scipy.ndimage import map_coordinates
 
 from . import look
-from .hazards import KINDS
+from .hazards import KINDS, SAFE
 from .params import FIELDS
 from .sources import ASSUMPTION, SOURCES
 from .terrain import INTERPOLATED, MEASURED, MODELLED
@@ -141,9 +141,10 @@ def world_sdf(parts, name, gravity, size):
         return (f'<collision name="{part}"><geometry><mesh><uri>meshes/{part}.stl</uri></mesh></geometry>'
                 f"<surface><friction><ode><mu>{mu}</mu><mu2>{mu}</mu2></ode></friction></surface></collision>")
 
-    # walls that only stop the wheels: the LiDAR sees visuals, not collisions
+    # walls that only stop the wheels: the LiDAR sees visuals, not collisions. Without friction, else a rover climbs up and tips over.
     d = size / 2 + 0.05
-    walls = [f'<collision name="edge_{i}"><pose>{x} {y} 0 0 0 0</pose><geometry><box><size>{w} {h} 40</size></box></geometry></collision>'
+    smooth = '<surface><friction><ode><mu>0</mu><mu2>0</mu2></ode></friction></surface>'
+    walls = [f'<collision name="edge_{i}"><pose>{x} {y} 0 0 0 0</pose><geometry><box><size>{w} {h} 40</size></box></geometry>{smooth}</collision>'
              for i, (x, y, w, h) in enumerate(((d, 0, 0.1, size), (-d, 0, 0.1, size), (0, d, size, 0.1), (0, -d, size, 0.1)))]
     shapes = "\n      ".join([visual] + [contact(p) for p in parts] + walls)
     return f"""<?xml version="1.0"?>
@@ -166,14 +167,27 @@ def world_sdf(parts, name, gravity, size):
 """
 
 
+def free_way(t, yaw, far=5, wide=1.3):
+    """How far only safe ground, a bit wider than the rover, lies ahead of the start."""
+    along, across = np.arange(0, far, t.res)[:, None], np.linspace(-0.5, 0.5, 9) * wide * t.settings.rover_width
+    c, s = np.cos(yaw), np.sin(yaw)
+    x, y = (((a + b) / t.res).round().astype(int) for a, b in ((t.task.start[0], along * c - across * s), (t.task.start[1], along * s + across * c)))
+    n = len(t.z)
+    inside = (x >= 0) & (y >= 0) & (x < n) & (y < n)
+    free = (inside & (t.found.classes[y.clip(0, n - 1), x.clip(0, n - 1)] == SAFE)).all(1)
+    return far if free.all() else float(along[np.argmin(free), 0])
+
+
 def task_dict(t):
     if t.task is None:
         return None
     half = t.size / 2
     place = lambda p: dict(x=round(p[0] - half, 3), y=round(p[1] - half, 3), z=round(float(height(t, *p)), 3))
     a, b = np.array(t.task.start), np.array(t.task.goal)
-    first = t.task.path[min(5, len(t.task.path) - 1)] - a
-    return dict(start=place(a) | dict(yaw=round(float(np.arctan2(first[1], first[0])), 3)), goal=place(b),
+    # look where the way is free, of several such directions the one closest to the goal
+    turns = np.radians(np.arange(0, 180, 10))[:, None] * [1, -1]
+    yaw = max(np.arctan2(*(b - a)[::-1]) + turns.ravel(), key=lambda w: round(free_way(t, w), 1))
+    return dict(start=place(a) | dict(yaw=round(float(np.arctan2(np.sin(yaw), np.cos(yaw))), 3)), goal=place(b),
                 safe_path_m=round(float(t.task.length), 2), straight_line_m=round(float(t.task.direct), 2),
                 straight_line_blocked=t.task.direct_blocked,
                 path=[[round(float(v), 2) for v in (p[0] - half, p[1] - half, height(t, *p))] for p in t.task.path])
