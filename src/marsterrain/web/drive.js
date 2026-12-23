@@ -48,7 +48,7 @@ const drive = (() => {
   // Colours show the height above the plane through the surroundings, otherwise a sloping terrain hides its own hills
   function plane(x, y) {
     const spots = []
-    for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) spots.push([0.7 * ground.size * i, 0.7 * ground.size * j])
+    for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) spots.push([0.4 * ground.size * i, 0.4 * ground.size * j])
     const z = spots.map(q => read(ground.far, x + q[0], y + q[1]) || 0), mean = z.reduce((a, b) => a + b) / z.length, xx = spots.reduce((a, q) => a + q[0] * q[0], 0)
     const [east, north] = [0, 1].map(k => spots.reduce((a, q, i) => a + q[k] * z[i], 0) / xx), base = mean - east * x - north * y
     const above = spots.map((q, i) => z[i] - mean - east * q[0] - north * q[1]).sort((a, b) => a - b)
@@ -254,8 +254,8 @@ const drive = (() => {
       const [buffer, body] = await Promise.all([engine.ground(id), roverModel.build(), landscape.open(current)]), data = new Float32Array(buffer), n = data[0], step = data[1]
       if (mine !== wanted || id !== current.id) return
       const size = current.settings.rover_length / 0.4, a = current.task?.start || current.spawn
-      before = wide
-      wide = true
+      before = outside
+      outside = true
       landscape.focus(a)
       surroundings.arrange()
       while (!landscape.patch(a.x, a.y, 0, 60).whole) {
@@ -269,7 +269,7 @@ const drive = (() => {
       say('')
     } finally {
       $('driveStart').disabled = false
-      if (mine === wanted && !ground) { wide = before; surroundings.arrange() }
+      if (mine === wanted && !ground) { outside = before; surroundings.arrange() }
     }
     reset()
     trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(0x1f5f8b).convertSRGBToLinear() }))
@@ -295,7 +295,7 @@ const drive = (() => {
     document.body.classList.remove('driving')
     camera.up.set(0, 0, 1)
     orbit.enabled = true
-    wide = before
+    outside = before
     surroundings.arrange()
     if (model) sunlight(0, 0, model.mid, 1.5 * model.half)
     framed = 0

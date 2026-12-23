@@ -57,7 +57,9 @@ def tile_bytes(world, dx, i, j, fine):
     north, east = np.gradient(ground, dx)
     normals = np.stack([-east, -north, np.ones_like(east), np.zeros_like(east)], -1)[inner]
     normals = np.round(32767 * normals / np.linalg.norm(normals, axis=-1, keepdims=True)).astype("<i2")
-    colours = np.dstack([(255 * w.colours).astype(np.uint8), w.material + 8 * (w.soft & (w.material == SAND))]).astype(np.uint8)
+    fade = np.clip((np.log2(dx) + 0.3) / 3, 0, 1)         # sand and dust get lost in the distance
+    seen = (1 - fade) * w.colours + fade * world.mean_colour
+    colours = np.dstack([(255 * seen).astype(np.uint8), w.material + 8 * (w.soft & (w.material == SAND))]).astype(np.uint8)
     corners, paint = [np.empty((0, 3))], [np.empty((0, 4), np.uint8)]
     for g in w.groups if fine else []:
         g = g.pick((g.x >= j * TILE * dx) & (g.x < (j + 1) * TILE * dx) & (g.y >= i * TILE * dx) & (g.y < (i + 1) * TILE * dx))

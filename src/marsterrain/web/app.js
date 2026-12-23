@@ -277,14 +277,16 @@ sun.castShadow = true
 sun.shadow.mapSize.set(4096, 4096)
 sun.shadow.normalBias = 0.03
 scene.add(sun, sun.target)
-let model = null, framed = 0, wide = false       // wide: with the land around the terrain
+let model = null, framed = 0, outside = false      // outside: with the land around the terrain
+const wide = () => outside && (landscape.complete || drive.active)         // the block stays until the land has arrived
 
 let queued = 0
 function draw() { queued ||= requestAnimationFrame(() => { queued = 0; if (model && !drive.active) render() }) }     // the test drive draws by itself
 function render() {
-  if (wide) {
+  if (outside) landscape.update()
+  if (wide()) {
+    if (!drive.active) camera.position.z = Math.max(camera.position.z, landscape.height(camera.position.x, camera.position.y) + 0.5)
     sky.position.copy(camera.position)
-    landscape.update()
     if (view === 'height') rescale(landscape.range())
   }
   renderer.render(scene, camera)
@@ -415,17 +417,18 @@ const surroundings = (() => {
   }
   // Shows either the cut block with its scale or the open land. points: only the point cloud of the LiDAR.
   function arrange(points = false) {
-    scene.background = wide ? HAZE : new THREE.Color(css('--view'))        // three.js does not convert the background
-    landscape.group.visible = sky.visible = wide && !points
+    const open = wide()
+    scene.background = open ? HAZE : new THREE.Color(css('--view'))        // three.js does not convert the background
+    landscape.group.visible = sky.visible = open && !points
     if (!model) return
-    model.children.forEach(m => { m.visible = !points && !(m.cut && wide) && !(m.block && wide && landscape.complete) && !(m.wide && !wide) && !(m.still && drive.active) })
-    const far = landscape.reach, haze = wide && (view !== 'height' || drive.active)
+    model.children.forEach(m => { m.visible = !points && !((m.cut || m.block) && open) && !(m.wide && !open) && !(m.still && drive.active) })
+    const far = landscape.reach, haze = open && (view !== 'height' || drive.active)
     scene.fog.near = haze ? 0.12 * far : 1e5
     scene.fog.far = haze ? 1.25 * far : 1e6
-    camera.near = wide ? 0.03 : 0.05
-    camera.far = wide ? 3 * far + 1000 : 1000
+    camera.near = outside ? 0.03 : 0.05
+    camera.far = outside ? 3 * far + 1000 : 1000
     camera.updateProjectionMatrix()
-    orbit.maxDistance = wide ? 0.4 * far : 7 * model.half
+    orbit.maxDistance = outside ? 0.4 * far : 7 * model.half
   }
   return { add, arrange, sky: dome() }
 })()
@@ -433,16 +436,15 @@ const sky = surroundings.sky
 
 $('extent').onclick = async e => {
   const next = e.target.dataset.extent === 'wide'
-  if (!e.target.dataset.extent || next === wide || !model) return
+  if (!e.target.dataset.extent || next === outside || !model) return
   await widen(next).catch(e => say(e.message, true))
 }
 async function widen(on) {
   if (on) {
     say(t(SITE && !loaded ? 'loading' : 'working'))
     if (!await landscape.open(current)) return
-    say('')
   }
-  wide = on
+  outside = on
   document.querySelectorAll('#extent button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.extent === 'wide') === on))
   if (on && view === 'hazards') $('tabs').querySelector('[data-view=natural]').click()
   $('tabs').querySelector('[data-view=hazards]').disabled = on
@@ -450,12 +452,15 @@ async function widen(on) {
   rescale([model.lo, model.hi])
   if (!on) { framed = 0; home() }
   draw()
+  while (outside && !landscape.complete) await new Promise(done => setTimeout(done, 100))
+  say('')
 }
 // The land around a real place shows its elevation on Mars, otherwise heights count from the lowest point of the terrain
 function rescale(range) {
   if (!range) return
-  const { settings, info } = current, real = wide && settings.place, unit = heights.unit.value = real ? settings.scale : 1, zero = heights.zero.value = real ? info.start_m + info.low_m : 0
+  const { settings, info } = current, real = wide() && settings.place, unit = heights.unit.value = real ? settings.scale : 1, zero = heights.zero.value = real ? info.start_m + info.low_m : 0
   range = range.map(z => z * unit + zero)
+  if (wide()) { const step = nice((range[1] - range[0]) / 10); range = [Math.floor(range[0] / step) * step, Math.ceil(range[1] / step) * step] }       // stays the same while the view turns
   if (heights.lo.value === range[0] && heights.hi.value === range[1]) return
   heights.lo.value = range[0]
   heights.hi.value = range[1]
@@ -502,7 +507,7 @@ async function show(made) {
   }
   model = Object.assign(next, { land, half, mid, lo, hi, pins: next.children.filter(m => m.name instanceof Function) })
   scene.add(model)
-  if (wide && !await landscape.open(made)) return
+  if (outside && !await landscape.open(made)) return
   rescale([lo, hi])
   sunlight(0, 0, mid, 1.5 * half)
   surroundings.arrange()
@@ -614,5 +619,8 @@ engine.settings().then(data => {
   const link = readLink()
   build(link.preset)
   resize()
-  make(false, true).then(() => { if (current && !current.preview && link.version !== info.version) say(t('otherversion')(link.version, info.version)) })
+  make(false, true).then(() => {
+    if (current && !current.preview && link.version !== info.version) say(t('otherversion')(link.version, info.version))
+    if (SITE && !loaded && current) engine.landscape(current.settings, current.info.attempt).catch(() => {})       // starts Python in the background
+  })
 }).catch(() => say(t('offline'), true))

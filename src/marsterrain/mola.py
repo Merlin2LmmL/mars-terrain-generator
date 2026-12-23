@@ -14,7 +14,7 @@ FIRST, WIDTH, HEIGHT = 854272, 106694, 53347       # byte of the first height, c
 STEP = 0.003374120830641                            # degrees
 RADIUS = 3396190.0                                  # m, sphere used by the map projections
 CELL = np.radians(STEP) * RADIUS                    # m
-SPAN = 64                                           # columns read at once
+SPAN = 256                                          # columns read at once
 rows = {}
 
 

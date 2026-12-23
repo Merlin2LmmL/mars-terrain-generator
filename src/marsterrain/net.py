@@ -13,7 +13,9 @@ from urllib.parse import urlsplit
 CACHE = Path(os.environ.get("MARS_TERRAIN_CACHE", Path.home() / ".cache" / "mars-terrain"))
 BROWSER = sys.platform == "emscripten"
 store = {}              # in the browser: what the page has fetched so far
-_idle, _guard = {}, threading.Lock()        # open connections that nobody uses at the moment, by host
+_guard = threading.Lock()
+_idle = {}              # open connections that nobody uses at the moment, by host
+_parts = {}
 
 
 @lru_cache
@@ -36,9 +38,14 @@ def _once(url, start, end):
         waiting = _idle.setdefault(u.netloc, [])
         line = waiting.pop() if waiting else http.client.HTTPSConnection(u.netloc, timeout=60, context=_trust())
     headers = {} if start is None else {"Range": f"bytes={start}-{end - 1}"}
-    line.request("GET", u.path, headers=headers)
-    r = line.getresponse()
-    data = r.read()
+    try:
+        line.request("GET", u.path, headers=headers)
+        r = line.getresponse()
+        data = r.read()
+    except (OSError, http.client.HTTPException):
+        with _guard:
+            waiting.clear()         # servers close idle connections, the others are just as old
+        raise
     with _guard:
         waiting.append(line)
     if r.status in (403, 404):
@@ -60,19 +67,22 @@ def get(url, start=None, end=None, tries=5):
         except (OSError, http.client.HTTPException):
             if i == tries - 1:
                 raise
-        time.sleep(1.5 * i)       # a connection that was idle for too long is closed by the server, so the first new try starts at once
+        time.sleep(1.5 * i)
 
 
 def _kept(part):
     path = CACHE / "parts" / hashlib.sha1(repr(part).encode()).hexdigest()
-    if path.exists():
-        return path.read_bytes()
-    data = get(*part)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fresh = path.with_suffix(f".{threading.get_ident()}")
-    fresh.write_bytes(data)
-    fresh.replace(path)
-    return data
+    with _guard:
+        under_way = _parts.setdefault(part, threading.Lock())
+    with under_way:                 # several threads may want the same part
+        if path.exists():
+            return path.read_bytes()
+        data = get(*part)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fresh = path.with_suffix(f".{threading.get_ident()}")
+        fresh.write_bytes(data)
+        fresh.replace(path)
+        return data
 
 
 def get_many(parts):

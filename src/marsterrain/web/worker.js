@@ -27,7 +27,18 @@ def keep(parts, data):
   return { call: python.globals.get('call'), keep: python.globals.get('keep') }
 })()
 
-async function part([url, start, end], tries = 4) {
+// The bucket has several names and a browser opens only six connections to each
+const BUCKET = 'https://asc-pds-services.s3.us-west-2.amazonaws.com/', NAMES = [BUCKET, 'https://asc-pds-services.s3.amazonaws.com/', 'https://asc-pds-services.s3.dualstack.us-west-2.amazonaws.com/',
+  'https://s3.us-west-2.amazonaws.com/asc-pds-services/', 'https://s3.dualstack.us-west-2.amazonaws.com/asc-pds-services/']
+let turn = 0
+const under = new Map()         // downloads that are under way, neighbouring tiles often want the same ones
+function part(p) {
+  const key = p.join()
+  if (!under.has(key)) under.set(key, download(p).finally(() => under.delete(key)))
+  return under.get(key)
+}
+async function download([url, start, end], tries = 4) {
+  if (url.startsWith(BUCKET)) url = NAMES[turn++ % NAMES.length] + url.slice(BUCKET.length)
   for (let i = 1; ; i++) {
     try {
       const r = await fetch(url, start === null ? {} : { headers: { Range: `bytes=${start}-${end - 1}` } })
