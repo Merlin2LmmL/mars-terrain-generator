@@ -19,6 +19,87 @@ const drive = (() => {
     return [p.x + l * c - w * d, p.y + l * d + w * c]
   })
 
+  // What the upside-down LiDAR has hit so far, one point per 5 cm cell. Directions are random because a Livox Mid-360 never repeats its pattern either.
+  const LIDAR = { x: 0.1, z: 0.29, low: -52, high: 7, range: 40, rate: 200000, noise: 0.02 }
+  const NIGHT = new THREE.Color(0x14100e), DAY = new THREE.Color(SKY)
+  const VIEWS = { inset: 'points', points: 'terrain', terrain: 'inset' }
+  const above = new THREE.PerspectiveCamera(50, 1, 0.05, 300)
+  above.up.set(0, 0, 1)
+  const colour = new THREE.Color(), ray = new THREE.Vector3(), eye = new THREE.Vector3()
+  let scan = null, show = 'inset'
+
+  function newScan() {
+    if (scan) scene.remove(scan.points)
+    const n = Math.min(1200, Math.ceil(2 * ground.half / 0.05)), g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * n * n), 3))
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(3 * n * n), 3, true))
+    const [lo, hi] = ground.z.reduce(([a, b], h) => [Math.min(a, h), Math.max(b, h)], [Infinity, -Infinity])
+    scan = { n, lo, hi, count: 0, seen: new Uint8Array(n * n), points: new THREE.Points(g, new THREE.PointsMaterial({ size: 0.045, vertexColors: true })) }
+    scan.points.frustumCulled = false
+    scene.add(scan.points)
+  }
+
+  // Distance along the current ray to the ground, 0 if there is nothing in range
+  function hit() {
+    const over = r => eye.z + r * ray.z - at(eye.x + r * ray.x, eye.y + r * ray.y)
+    let last = 0.2
+    for (let r = last; r < LIDAR.range; last = r, r += Math.max(ground.step, 0.012 * r)) {
+      if (Math.max(Math.abs(eye.x + r * ray.x), Math.abs(eye.y + r * ray.y)) > ground.half) return 0
+      if (over(r) > 0) continue
+      for (let i = 0; i < 5; i++) { const m = (last + r) / 2; if (over(m) > 0) last = m; else r = m }
+      return r
+    }
+    return 0
+  }
+  function measure(dt) {
+    const { position, color } = scan.points.geometry.attributes, first = scan.count, cell = 2 * ground.half / scan.n
+    rover.updateMatrixWorld()
+    eye.set(LIDAR.x, 0, LIDAR.z).applyMatrix4(rover.matrixWorld)
+    for (let k = 0; k < LIDAR.rate * dt; k++) {
+      const a = Math.random() * 2 * Math.PI, e = (LIDAR.low + Math.random() * (LIDAR.high - LIDAR.low)) * Math.PI / 180
+      ray.set(Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)).transformDirection(rover.matrixWorld)
+      let r = hit()
+      if (!r) continue
+      r += 2 * LIDAR.noise * (Math.random() + Math.random() + Math.random() - 1.5)
+      const x = eye.x + r * ray.x, y = eye.y + r * ray.y, z = eye.z + r * ray.z
+      const c = Math.floor((y + ground.half) / cell) * scan.n + Math.floor((x + ground.half) / cell)
+      if (scan.seen[c] !== 0) continue
+      scan.seen[c] = 1
+      position.setXYZ(scan.count, x, y, z)
+      colour.setHSL(0.68 * (1 - (z - scan.lo) / (scan.hi - scan.lo || 1)), 0.9, 0.55).convertSRGBToLinear()
+      color.setXYZ(scan.count++, colour.r, colour.g, colour.b)
+    }
+    for (const b of [position, color]) {
+      b.updateRange = { offset: 3 * first, count: 3 * (scan.count - first) }
+      b.needsUpdate = scan.count > first
+    }
+    scan.points.geometry.setDrawRange(0, scan.count)
+  }
+  function present(mode) {
+    scan.points.visible = mode !== 'terrain'
+    model.children.forEach(m => { if (!model.marks?.includes(m)) m.visible = mode !== 'points' })
+    scene.background = mode === 'points' ? NIGHT : DAY
+    scene.fog.color.copy(scene.background)
+  }
+  // Main view, and in the corner the map as the LiDAR builds it
+  function render() {
+    present(show === 'points' ? 'points' : 'terrain')
+    draw()
+    if (show !== 'inset') return
+    const { clientWidth: W, clientHeight: H } = renderer.domElement, w = Math.min(380, 0.42 * W), h = 0.75 * w, k = ground.length, s = state
+    above.position.set(s.x - 7 * k * Math.cos(s.yaw), s.y - 7 * k * Math.sin(s.yaw), s.z + 9 * k)
+    above.lookAt(s.x + 2.5 * k * Math.cos(s.yaw), s.y + 2.5 * k * Math.sin(s.yaw), s.z)
+    above.aspect = w / h
+    above.updateProjectionMatrix()
+    present('points')
+    renderer.setScissorTest(true)
+    renderer.setViewport(W - w - 14, 14, w, h)
+    renderer.setScissor(W - w - 14, 14, w, h)
+    renderer.render(scene, above)
+    renderer.setScissorTest(false)
+    renderer.setViewport(0, 0, W, H)
+  }
+
   // Body on its four wheels: height, pitch (nose up) and roll (left side up)
   function pose(p) {
     const [fl, fr, rl, rr] = wheels(p).map(w => at(...w))
@@ -96,7 +177,7 @@ const drive = (() => {
   }
 
   function report() {
-    const s = state, rows = [[t('driven'), num(s.distance) + ' m'], [t('tilt'), num(s.lean, 0) + '°'], [t('underground'), t(['safe', 'risky', 'impassable'][s.under])]]
+    const s = state, rows = [[t('driven'), num(s.distance) + ' m'], [t('mapped'), num(100 * scan.count / scan.n ** 2, 0) + ' %'], [t('tilt'), num(s.lean, 0) + '°'], [t('underground'), t(['safe', 'risky', 'impassable'][s.under])]]
     $('driveFacts').textContent = rows.map(r => r.join(' ')).join('   ')
     $('driveNote').textContent = s.note === 'goal' ? t('arrived')(num(s.distance), num(current.task.safe_path_m)) : s.note ? t('drive_' + s.note) : ''
     $('driveNote').className = s.note === 'goal' ? 'good' : s.note ? 'warn' : ''
@@ -115,7 +196,8 @@ const drive = (() => {
     place()
     report()
     if (look === 'free') orbit.update()
-    draw()
+    measure(dt)
+    render()
     frame = requestAnimationFrame(tick)
   }
 
@@ -124,6 +206,7 @@ const drive = (() => {
     state = { x: a.x, y: a.y, yaw: a.yaw, v: 0, w: 0, distance: 0, time: 0, blocked: 0, note: '', over: false, fresh: true, lean: 0, under: 0 }
     Object.assign(state, pose(state))
     points = [state.x, state.y, state.z + 0.05]
+    newScan()
   }
   async function start() {
     stop()
@@ -150,7 +233,8 @@ const drive = (() => {
   function stop() {
     if (!ground) return
     cancelAnimationFrame(frame)
-    scene.remove(rover, trail, guide)
+    present('terrain')
+    scene.remove(rover, trail, guide, scan.points)
     model?.marks?.forEach(m => { m.visible = true })
     ground = null
     keys.clear()
@@ -167,12 +251,15 @@ const drive = (() => {
     state.fresh = true
   }
 
+  function switchView() { show = VIEWS[show] }
+
   const DRIVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
   addEventListener('keydown', e => {
     if (!ground || /INPUT|SELECT/.test(e.target.tagName)) return
     const k = e.key.toLowerCase()
     if (DRIVE_KEYS.includes(k)) { keys.add(k); e.preventDefault() }
     if (k === 'c') change()
+    if (k === 'l') switchView()
     if (k === 'r') reset()
     if (k === 'escape') stop()
   })
@@ -183,8 +270,9 @@ const drive = (() => {
     b.onpointerup = b.onpointerleave = b.onpointercancel = () => { touch[b.dataset.key] = false }
   })
   $('driveCamera').onclick = change
+  $('driveLidar').onclick = switchView
   $('driveReset').onclick = reset
   $('driveStop').onclick = stop
   $('driveStart').onclick = () => start().catch(e => say(e.message, true))
-  return { start, stop, advance, get state() { return state }, get active() { return !!ground } }
+  return { start, stop, advance, get state() { return state }, measure, get scan() { return scan }, get active() { return !!ground } }
 })()
