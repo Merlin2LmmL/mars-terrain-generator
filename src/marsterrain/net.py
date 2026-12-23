@@ -6,13 +6,20 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
 CACHE = Path(os.environ.get("MARS_TERRAIN_CACHE", Path.home() / ".cache" / "mars-terrain"))
 BROWSER = sys.platform == "emscripten"
 store = {}              # in the browser: what the page has fetched so far
-_local = threading.local()
+_idle, _guard = {}, threading.Lock()        # open connections that nobody uses at the moment, by host
+
+
+@lru_cache
+def _trust():
+    import ssl              # missing in the browser
+    return ssl.create_default_context()
 
 
 class Wanted(Exception):
@@ -25,12 +32,15 @@ class Wanted(Exception):
 
 def _once(url, start, end):
     u = urlsplit(url)
-    if getattr(_local, "host", None) != u.netloc:
-        _local.host, _local.line = u.netloc, http.client.HTTPSConnection(u.netloc, timeout=60)
+    with _guard:
+        waiting = _idle.setdefault(u.netloc, [])
+        line = waiting.pop() if waiting else http.client.HTTPSConnection(u.netloc, timeout=60, context=_trust())
     headers = {} if start is None else {"Range": f"bytes={start}-{end - 1}"}
-    _local.line.request("GET", u.path, headers=headers)
-    r = _local.line.getresponse()
+    line.request("GET", u.path, headers=headers)
+    r = line.getresponse()
     data = r.read()
+    with _guard:
+        waiting.append(line)
     if r.status in (403, 404):
         raise FileNotFoundError(url)
     if r.status not in (200, 206):
@@ -48,10 +58,9 @@ def get(url, start=None, end=None, tries=5):
         except FileNotFoundError:
             raise
         except (OSError, http.client.HTTPException):
-            _local.host = None
             if i == tries - 1:
                 raise
-        time.sleep(1.5 * i)
+        time.sleep(1.5 * i)       # a connection that was idle for too long is closed by the server, so the first new try starts at once
 
 
 def _kept(part):

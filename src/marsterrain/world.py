@@ -59,6 +59,11 @@ def _around(x, step, pad):
     return step * np.arange(int(np.floor(x[0] / step)) - pad, int(np.ceil(x[-1] / step)) + pad + 1)
 
 
+@lru_cache(4)
+def open_world(settings, attempt=0):
+    return World(settings, attempt)
+
+
 class World:
     def __init__(self, s, attempt=0):
         self.asked, self.attempt, self.key = s, attempt, (s.seed, attempt)

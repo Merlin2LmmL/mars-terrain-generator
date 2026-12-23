@@ -97,6 +97,8 @@ def heights(product, lon, lat, cell=1.0):
     """Heights in m at points given in degrees, from the level of the file that suits the grid spacing. NaN in gaps and outside."""
     ds = open_model(product)
     across = [ds.res * ds.width / t[256][0] for t in ds.levels]
+    if cell > 4 * max(across):          # the whole model is only a few points wide
+        return np.full(np.shape(lon), np.nan)
     level = max(i for i, c in enumerate(across) if i == 0 or c <= 1.05 * cell)
     u = (np.radians(lon) * RADIUS - ds.left) / across[level] - 0.5
     v = (ds.top - np.radians(lat) * RADIUS) / across[level] - 0.5

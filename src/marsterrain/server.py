@@ -52,6 +52,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(self.app.detail(product, *map(float, box)), "image/png")
             except (ValueError, TypeError, OSError) as e:
                 return self.reply(dict(error=str(e)), code=400)
+        if path.startswith("api/tile/"):
+            try:
+                return self.reply(self.app.tile(*path.split("/")[2:]), "application/octet-stream")
+            except (KeyError, ValueError, TypeError, OSError) as e:
+                return self.reply(dict(error=str(e)), code=404)
         if path.startswith("api/terrain/"):
             _, _, key, part = path.split("/")
             if key not in self.app.terrains:
@@ -77,6 +82,8 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/api/terrain":
                 return self.reply(self.app.make(data["settings"], bool(data.get("preview"))))
+            if self.path == "/api/landscape":
+                return self.reply(self.app.landscape(data["settings"], data.get("attempt", 0)))
             if self.path == "/api/random":
                 return self.reply(self.app.random_place(data["size_m"]))
             if self.path == "/api/export":

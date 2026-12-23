@@ -38,6 +38,7 @@
     <div id="tabs" class="switch">
       <button data-view="natural" data-t="natural" aria-pressed="true"></button><button data-view="height" data-t="height" aria-pressed="false"></button><button data-view="hazards" data-t="hazards" aria-pressed="false"></button>
     </div>
+    <div id="extent" class="switch"><button data-extent="cut" data-t="cutout" aria-pressed="true"></button><button data-extent="wide" data-t="land" aria-pressed="false"></button></div>
     <div id="classes" hidden><i class="safe"></i><span data-t="safe"></span><i class="risky"></i><span data-t="risky"></span><i class="impassable"></i><span data-t="impassable"></span></div>
     <div id="heights" hidden><span id="lowest"></span><i id="ramp"></i><span id="highest"></span><span id="gap"></span></div>
     <div id="note" role="status"></div>
@@ -103,6 +104,7 @@
 <script src="physics.js"></script>
 <script src="rover.js"></script>
 <script src="app.js"></script>
+<script src="landscape.js"></script>
 <script src="layers.js"></script>
 <script src="globe.js"></script>
 <script src="map.js"></script>

@@ -10,7 +10,7 @@ function on(shape, soft = () => false) {
     const u = (x + half) / step, v = (y + half) / step, j = Math.floor(u), i = Math.floor(v), a = u - j, b = v - i
     return (node(i, j) * (1 - a) + node(i, j + 1) * a) * (1 - b) + (node(i + 1, j) * (1 - a) + node(i + 1, j + 1) * a) * b
   }
-  const r = createRover({ step, node, height, soft }, half)
+  const r = createRover({ step, height, soft })
   r.put(0, 0, 0)
   r.run(1.5, 0, 0)
   return r

@@ -13,12 +13,16 @@ import numpy as np
 from PIL import Image
 
 from . import __version__, export, hirise, mola, terrain
+from .hazards import SAND
 from .params import FIELDS, FROM_DATA, GROUPS, PRESETS, REGIONS, Settings
 from .sources import SOURCES
+from .world import open_world
 
 MAX_SIDE = 750      # height points per side in the 3D view
 KEEP = 4            # terrains held in memory
 PREVIEW_CELLS = 400
+TILE = 128          # cells per side of a landscape tile
+VIEW = 1500, 800e3  # m; how far the landscape reaches, generated and at a real place
 
 
 def settings_info():
@@ -40,10 +44,41 @@ def mesh_bytes(t):
     return np.concatenate([[z.shape[0], t.res * k, len(f)], z.ravel(), v[f].ravel()]).astype("<f4").tobytes()
 
 
+def tile_bytes(world, dx, i, j, fine):
+    """One tile of the landscape in model metres, heights relative to the origin of the surface.
+
+    Float32: number of rock triangles, lowest and highest point, 0. Then heights row by row, on the finest level also with rocks,
+    normals (int16, 4 per point), rock triangles, RGB and material + 8 * soft for each point, RGB and 0 for each corner of the rocks.
+    """
+    n, scale = TILE + 1, world.s.scale
+    w = world.window(i * TILE - 1, j * TILE - 1, n + 2, n + 2, dx, colours=True)
+    inner = slice(1, -1), slice(1, -1)
+    ground = w.ground if fine else w.z
+    north, east = np.gradient(ground, dx)
+    normals = np.stack([-east, -north, np.ones_like(east), np.zeros_like(east)], -1)[inner]
+    normals = np.round(32767 * normals / np.linalg.norm(normals, axis=-1, keepdims=True)).astype("<i2")
+    colours = np.dstack([(255 * w.colours).astype(np.uint8), w.material + 8 * (w.soft & (w.material == SAND))]).astype(np.uint8)
+    corners, paint = [np.empty((0, 3))], [np.empty((0, 4), np.uint8)]
+    for g in w.groups if fine else []:
+        g = g.pick((g.x >= j * TILE * dx) & (g.x < (j + 1) * TILE * dx) & (g.y >= i * TILE * dx) & (g.y < (i + 1) * TILE * dx))
+        if not len(g.d):
+            continue
+        at = np.stack([g.x, g.y, np.zeros_like(g.x)], -1)[:, None] + g.vertices
+        at = np.take_along_axis(at, g.faces.reshape(len(at), -1, 1), 1).reshape(-1, 3)
+        row, column = (np.clip(np.round(at[:, k] / dx).astype(int) - first * TILE + 1, 0, n + 1) for k, first in ((1, i), (0, j)))
+        corners.append(at - [j * TILE * dx, i * TILE * dx, 0])
+        paint.append(colours[row, column] * np.array([1, 1, 1, 0], np.uint8))
+    corners, paint = np.concatenate(corners) / scale, np.concatenate(paint)
+    f4 = lambda a: np.asarray(a, "<f4").tobytes()
+    return b"".join([f4([len(corners) // 3, ground[inner].min() / scale, ground[inner].max() / scale, 0]), f4(ground[inner] / scale), f4(w.z[inner] / scale) if fine else b"",
+                     normals.tobytes(), f4(corners), colours[inner].tobytes(), paint.tobytes()])
+
+
 class App:
     def __init__(self, out, world_name):
         self.out, self.world_name = Path(out).expanduser(), world_name
         self.terrains, self.busy, self.count = OrderedDict(), threading.Lock(), 0
+        self.worlds = OrderedDict()
 
     def make(self, values, preview):
         s = Settings.from_dict(values)
@@ -91,6 +126,22 @@ class App:
         z = t.z[::k, ::k]
         code = t.found.classes[::k, ::k] + 4 * t.found.kinds[::k, ::k]
         return np.concatenate([[z.shape[0], t.res * k], z.ravel(), code.ravel()]).astype("<f4").tobytes()
+
+    def landscape(self, values, attempt=0):
+        """Opens the surface around a terrain, which goes on without end. The step on the finest level suits the wheels of the rover."""
+        s = Settings.from_dict(values)
+        key = f"{zlib.crc32(json.dumps(s.as_dict(), sort_keys=True).encode()):08x}-{int(attempt)}"
+        self.worlds[key] = open_world(s, int(attempt))
+        self.worlds.move_to_end(key)
+        while len(self.worlds) > KEEP:
+            self.worlds.popitem(last=False)
+        dx = float(np.clip(s.scale * s.rover_length / 20, 0.02, 0.5))
+        return dict(id=key, step=dx / s.scale, cells=TILE, levels=1 + round(np.log2(VIEW[bool(s.place)] / (TILE * dx))))
+
+    def tile(self, key, level, i, j):
+        world = self.worlds[key]
+        dx = float(np.clip(world.s.scale * world.s.rover_length / 20, 0.02, 0.5))
+        return tile_bytes(world, dx * 2**int(level), int(i), int(j), int(level) == 0)
 
     def picture(self, key, name):
         t = self.terrains[key]

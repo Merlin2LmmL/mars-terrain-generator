@@ -3,22 +3,22 @@ const WORDS = {
     impassable: 'unpassierbar', export: 'Exportieren', world: 'Weltname', gravity: 'Marsschwerkraft', write: 'Speichern', dice: 'Neuer Seed', other: 'English', parameters: 'Parameter',
     path: 'Sicherer Weg', direct: 'Luftlinie', rocks: 'Steine', relief: 'Höhenunterschied', real: 'Rauheit im HiRISE-Bereich', contours: 'Höhenlinien',
     preview: 'Vorschau', working: 'Berechnung läuft', nopath: 'Kein sicherer Weg vorhanden', saved: 'Gespeichert: ', writing: 'Dateien werden geschrieben', reset: 'Zurücksetzen',
-    offline: 'Keine Verbindung zum Programm', start: 'Start', goal: 'Ziel', testdrive: 'Testfahrt', made: 'Generiert', realplace: 'Realer Ort', onmap: 'Karte öffnen', random: 'Zufälliger Ort',
+    offline: 'Keine Verbindung zum Programm', start: 'Start', goal: 'Ziel', testdrive: 'Testfahrt', cutout: 'Ausschnitt', land: 'Landschaft', position: 'Position', ground: ['Regolith', 'Sand', 'Fels', 'Stein'], made: 'Generiert', realplace: 'Realer Ort', onmap: 'Karte öffnen', random: 'Zufälliger Ort',
     useplace: 'Übernehmen', close: 'Schließen', loadmodel: 'Höhenmodell wird geladen', guess: 'geschätzt', pickarea: 'Ort auswählen', loadmap: 'Karte wird geladen', globe: 'Globus', flat: 'Karte', display: 'Darstellung', pictures: 'Bilder', measurements: 'Messdaten',
     viking: 'Viking, Farbe', themis: 'THEMIS, Infrarot bei Tag', shading: 'Schummerung', raise: 'Überhöhung', showmodels: 'HiRISE-Höhenmodelle', search: 'Suche', name: 'Name', nomeasure: 'keine Daten', east: 'O', measured: 'gemessen (HiRISE)', estimated: 'geschätzt aus globalem Höhenmodell', altitude: 'Höhe', slope: 'Neigung', searching: 'Ort wird gesucht',
     nodata: 'Keine Höhendaten an diesem Punkt', camera: 'Kamera', chase: 'Verfolger', front: 'Frontkamera', free: 'Frei', lidar: 'LiDAR', inset: 'Ausschnitt', points: 'Punktwolke', terrain: 'Aus',
-    mapped: 'Kartiert', upright: 'Aufrichten', again: 'Zum Start', stop: 'Beenden', speed: 'Tempo', driven: 'Strecke', tilt: 'Neigung', underground: 'Untergrund', softsand: 'weicher Sand', outside: 'außerhalb',
+    mapped: 'Kartiert', upright: 'Aufrichten', again: 'Zum Start', stop: 'Beenden', speed: 'Tempo', driven: 'Strecke', tilt: 'Neigung', underground: 'Untergrund', softsand: 'weicher Sand',
     arrived: a => `Ziel erreicht nach ${a} m`, tipped: 'Umgekippt', drivekeys: 'Fahren', shift: 'Umschalt', faster: 'Schneller', packed: 'Heruntergeladen: ', loading: 'Generator wird geladen',
     otherversion: (a, b) => `Link aus Version ${a}, berechnet mit ${b}: Das Gelände kann abweichen` },
   en: { preset: 'Preset', region: 'Region', more: 'More parameters', make: 'Generate', task: 'Start and goal', natural: 'Surface', height: 'Elevation', hazards: 'Traversability', safe: 'safe', risky: 'risky',
     impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Save', dice: 'New seed', other: 'Deutsch', parameters: 'Parameters',
     path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Roughness in HiRISE range', contours: 'Contours',
     preview: 'Preview', working: 'Computing', nopath: 'No safe path', saved: 'Saved: ', writing: 'Writing files', reset: 'Reset',
-    offline: 'No connection to the program', start: 'Start', goal: 'Goal', testdrive: 'Test drive', made: 'Generated', realplace: 'Real place', onmap: 'Open map', random: 'Random place',
+    offline: 'No connection to the program', start: 'Start', goal: 'Goal', testdrive: 'Test drive', cutout: 'Terrain', land: 'Landscape', position: 'Position', ground: ['regolith', 'sand', 'bedrock', 'rock'], made: 'Generated', realplace: 'Real place', onmap: 'Open map', random: 'Random place',
     useplace: 'Apply', close: 'Close', loadmodel: 'Loading elevation model', guess: 'estimated', pickarea: 'Select a place', loadmap: 'Loading map', globe: 'Globe', flat: 'Map', display: 'Layer', pictures: 'Images', measurements: 'Measurements',
     viking: 'Viking, colour', themis: 'THEMIS, daytime infrared', shading: 'Shaded relief', raise: 'Exaggeration', showmodels: 'HiRISE elevation models', search: 'Search', name: 'Name', nomeasure: 'no data', east: 'E', measured: 'measured (HiRISE)', estimated: 'estimated from global elevation model', altitude: 'elevation', slope: 'slope', searching: 'Searching',
     nodata: 'No elevation data at this point', camera: 'Camera', chase: 'Chase', front: 'Front camera', free: 'Free', lidar: 'LiDAR', inset: 'Inset', points: 'Point cloud', terrain: 'Off',
-    mapped: 'Mapped', upright: 'Set upright', again: 'To start', stop: 'Exit', speed: 'Speed', driven: 'Distance', tilt: 'Tilt', underground: 'Ground', softsand: 'soft sand', outside: 'outside',
+    mapped: 'Mapped', upright: 'Set upright', again: 'To start', stop: 'Exit', speed: 'Speed', driven: 'Distance', tilt: 'Tilt', underground: 'Ground', softsand: 'soft sand',
     arrived: a => `Goal reached after ${a} m`, tipped: 'Tipped over', drivekeys: 'Drive', shift: 'Shift', faster: 'Faster', packed: 'Downloaded: ', loading: 'Loading generator',
     otherversion: (a, b) => `Link from version ${a}, computed with ${b}: the terrain may differ` },
 }
@@ -156,6 +156,8 @@ const engine = SITE ? {
   first: async () => (await get('start/made.json')).json(),
   make: (settings, rough) => python('make', settings, rough),
   mesh: async id => id === 'start' ? (await get('start/mesh')).arrayBuffer() : (await python('mesh', id)).buffer,
+  landscape: (settings, attempt) => python('landscape', settings, attempt),
+  tile: async (...at) => (await python('tile', ...at)).buffer,
   models: async () => (await get('models.json')).json(),
   model: product => python('model', product),
   modelPicture: async product => URL.createObjectURL(new Blob([await python('model_picture', product)], { type: 'image/png' })),
@@ -177,6 +179,8 @@ const engine = SITE ? {
   first: () => ask('/api/terrain', { settings: values }),
   make: (settings, rough) => ask('/api/terrain', { settings, preview: rough }),
   mesh: async id => (await get(`/api/terrain/${id}/mesh`)).arrayBuffer(),
+  landscape: (settings, attempt) => ask('/api/landscape', { settings, attempt }),
+  tile: async (...at) => (await get('/api/tile/' + at.join('/'))).arrayBuffer(),
   models: async () => (await get('/api/models')).json(),
   model: async product => { const r = await fetch('/api/model/' + product), data = await r.json(); if (!r.ok) throw Error(data.error); return data },
   modelPicture: async product => `/api/model/${product}.png`,
@@ -212,8 +216,9 @@ async function make(rough, first = false) {
   $('export').disabled = true
   say(t(!SITE || ready || loaded ? 'working' : 'loading'))
   try {
-    const made = await (ready ? engine.first() : engine.make(values, rough))
-    await show(made)
+    const asked = ready ? { ...info.defaults } : { ...values }, build = async quick => { const made = await (ready ? engine.first() : engine.make(asked, quick)); made.settings = asked; await show(made); return made }
+    if (!rough && !ready && JSON.stringify(current?.settings) !== JSON.stringify(asked)) { await build(true); say(t('working')) }
+    const made = await build(rough)
     const failed = !rough && made.info.task_ok === false
     say(rough ? t('preview') : failed ? t('nopath') : '', failed)
   } catch (e) { say(e.message === 'no-data' ? t('nodata') : e.message, true) }
@@ -254,7 +259,7 @@ function facts() {
 
 const HAZE = new THREE.Color(0xc9b091).convertSRGBToLinear()
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true })
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, logarithmicDepthBuffer: true })      // from centimetres to hundreds of kilometres
 renderer.outputEncoding = THREE.sRGBEncoding
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -263,6 +268,7 @@ scene.fog = new THREE.Fog(HAZE, 1e5, 1e6)
 const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 1000)
 camera.up.set(0, 0, 1)
 const orbit = new THREE.OrbitControls(camera, renderer.domElement)
+orbit.screenSpacePanning = false
 orbit.maxPolarAngle = Math.PI * 0.495
 orbit.addEventListener('change', draw)
 scene.add(new THREE.HemisphereLight(0xeee6dc, 0x8a7663, 0.75))
@@ -271,9 +277,18 @@ sun.castShadow = true
 sun.shadow.mapSize.set(4096, 4096)
 sun.shadow.normalBias = 0.03
 scene.add(sun, sun.target)
-let model = null, framed = 0
+let model = null, framed = 0, wide = false       // wide: with the land around the terrain
 
-function draw() { if (model) renderer.render(scene, camera) }
+let queued = 0
+function draw() { queued ||= requestAnimationFrame(() => { queued = 0; if (model && !drive.active) render() }) }     // the test drive draws by itself
+function render() {
+  if (wide) {
+    sky.position.copy(camera.position)
+    landscape.update()
+    if (view === 'height') rescale(landscape.range())
+  }
+  renderer.render(scene, camera)
+}
 function resize() {
   const box = $('view').parentElement
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -297,13 +312,20 @@ const picture = () => texture(view === 'hazards' ? 'hazards' : 'natural')
 
 // Elevation colours and contour lines, drawn over the picture of the surface
 const RAMP = ['#20405f', '#3f7389', '#7fa595', '#cbc191', '#f5ead0']
-const heights = { on: { value: 0 }, lo: { value: 0 }, hi: { value: 1 }, gap: { value: 1 }, ramp: { value: RAMP.map(c => new THREE.Color(c).convertSRGBToLinear()) } }
-function landMaterial(map) {
-  const m = new THREE.MeshLambertMaterial({ map })
+const heights = { on: { value: 0 }, lo: { value: 0 }, hi: { value: 1 }, gap: { value: 1 }, unit: { value: 1 }, zero: { value: 0 }, ramp: { value: RAMP.map(c => new THREE.Color(c).convertSRGBToLinear()) } }
+// bend: how far the ground falls away with the distance because Mars is round
+function landMaterial(look, bend = 0) {
+  const m = new THREE.MeshLambertMaterial(look)
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { hOn: heights.on, hLo: heights.lo, hHi: heights.hi, hGap: heights.gap, hRamp: heights.ramp })
-    s.vertexShader = 'varying float vHigh;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh = position.z;')
-    s.fragmentShader = 'varying float vHigh;\nuniform float hOn, hLo, hHi, hGap;\nuniform vec3 hRamp[5];\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    Object.assign(s.uniforms, { bend: { value: bend }, hOn: heights.on, hLo: heights.lo, hHi: heights.hi, hGap: heights.gap, hUnit: heights.unit, hZero: heights.zero, hRamp: heights.ramp })
+    s.vertexShader = 'varying float vHigh;\nuniform float bend, hUnit, hZero;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec3 place = (modelMatrix * vec4(position, 1.0)).xyz;
+      vHigh = place.z * hUnit + hZero;
+      transformed.z -= bend * dot(place.xy - cameraPosition.xy, place.xy - cameraPosition.xy);`).replace('#include <color_vertex>', `#include <color_vertex>
+      #ifdef USE_COLOR_ALPHA
+        vColor = vec4(pow(vColor.rgb, vec3(2.2)), 1.0);
+      #endif`)
+    s.fragmentShader = 'varying float vHigh;\nuniform float hOn, hLo, hHi, hGap;\nuniform vec3 hRamp[5];\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       if (hOn > 0.5) {
         float k = clamp((vHigh - hLo) / (hHi - hLo), 0.0, 1.0) * 4.0;
         vec3 c = mix(hRamp[0], hRamp[1], clamp(k, 0.0, 1.0));
@@ -317,7 +339,7 @@ function landMaterial(map) {
 }
 const nice = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(k => k * p).find(k => k >= v) }
 
-// What lies around the terrain: a cut block with a scale in the overview, open land and sky in the test drive
+// What lies around the terrain: a cut block with a scale, or open land with sky
 const surroundings = (() => {
   function border(z, n, count) {
     const at = (i, j) => z[Math.round(i) * n + Math.round(j)], k = (n - 1) / count, ring = []
@@ -373,32 +395,73 @@ const surroundings = (() => {
     plane.position.z = low
     return plane
   }
-  function sky() {
+  function dome() {
     const g = new THREE.SphereGeometry(400, 32, 24), p = g.attributes.position, colour = new Float32Array(3 * p.count), top = new THREE.Color(0x9c8468).convertSRGBToLinear(), c = new THREE.Color()
     for (let i = 0; i < p.count; i++) c.copy(HAZE).lerp(top, Math.max(0, p.getY(i) / 400) ** 0.7).toArray(colour, 3 * i)
     g.setAttribute('color', new THREE.BufferAttribute(colour, 3))
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }))
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false }))
     m.rotation.x = Math.PI / 2
+    m.renderOrder = -1
+    m.visible = m.frustumCulled = false
+    scene.add(m)
     return m
   }
   function add(group, z, n, half, mid, lowest) {
-    const low = lowest - 0.07 * half, ring = border(z, n, n - 1), coarse = border(z, n, Math.min(n - 1, 300))
+    const low = lowest - 0.07 * half, ring = border(z, n, n - 1)
     const block = strip([ring.map(([x, y, h]) => [x * half, y * half, h]), ring.map(([x, y]) => [x * half, y * half, low])], 0x8b735e)
     block.receiveShadow = true
-    const land = strip(roverModel.FADE.map(([k, flat]) => coarse.map(([x, y, h]) => [x * half * k, y * half * k, h + (mid - h) * flat])), 0xa67a52)
-    land.receiveShadow = true
-    const parts = [[block, 'overview'], [scale(half, low), 'overview'], [land, 'outside'], [sky(), 'outside']]
-    for (const [m, where] of parts) { m[where] = true; m.visible = where === 'overview'; group.add(m) }
+    const frame = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring.map(([x, y, h]) => new THREE.Vector3(x * half, y * half, h + 0.03))), new THREE.LineBasicMaterial({ color: 0xffffff, fog: false }))
+    for (const [m, where] of [[block, 'cut'], [scale(half, low), 'cut'], [frame, 'wide']]) { m[where] = m.still = true; group.add(m) }
   }
-  function driving(on) {
-    scene.background = on ? HAZE : new THREE.Color(css('--view'))        // three.js does not convert the background
+  // Shows either the cut block with its scale or the open land. points: only the point cloud of the LiDAR.
+  function arrange(points = false) {
+    scene.background = wide ? HAZE : new THREE.Color(css('--view'))        // three.js does not convert the background
+    landscape.group.visible = sky.visible = wide && !points
     if (!model) return
-    model.children.forEach(m => { m.visible = on ? !m.overview : !m.outside })
-    scene.fog.near = on ? 1.2 * model.half : 1e5
-    scene.fog.far = on ? 9 * model.half : 1e6
+    model.children.forEach(m => { m.visible = !points && !(m.cut && wide) && !(m.block && wide && landscape.complete) && !(m.wide && !wide) && !(m.still && drive.active) })
+    const far = landscape.reach, haze = wide && (view !== 'height' || drive.active)
+    scene.fog.near = haze ? 0.12 * far : 1e5
+    scene.fog.far = haze ? 1.25 * far : 1e6
+    camera.near = wide ? 0.03 : 0.05
+    camera.far = wide ? 3 * far + 1000 : 1000
+    camera.updateProjectionMatrix()
+    orbit.maxDistance = wide ? 0.4 * far : 7 * model.half
   }
-  return { add, driving }
+  return { add, arrange, sky: dome() }
 })()
+const sky = surroundings.sky
+
+$('extent').onclick = async e => {
+  const next = e.target.dataset.extent === 'wide'
+  if (!e.target.dataset.extent || next === wide || !model) return
+  await widen(next).catch(e => say(e.message, true))
+}
+async function widen(on) {
+  if (on) {
+    say(t(SITE && !loaded ? 'loading' : 'working'))
+    if (!await landscape.open(current)) return
+    say('')
+  }
+  wide = on
+  document.querySelectorAll('#extent button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.extent === 'wide') === on))
+  if (on && view === 'hazards') $('tabs').querySelector('[data-view=natural]').click()
+  $('tabs').querySelector('[data-view=hazards]').disabled = on
+  surroundings.arrange()
+  rescale([model.lo, model.hi])
+  if (!on) { framed = 0; home() }
+  draw()
+}
+// The land around a real place shows its elevation on Mars, otherwise heights count from the lowest point of the terrain
+function rescale(range) {
+  if (!range) return
+  const { settings, info } = current, real = wide && settings.place, unit = heights.unit.value = real ? settings.scale : 1, zero = heights.zero.value = real ? info.start_m + info.low_m : 0
+  range = range.map(z => z * unit + zero)
+  if (heights.lo.value === range[0] && heights.hi.value === range[1]) return
+  heights.lo.value = range[0]
+  heights.hi.value = range[1]
+  heights.gap.value = nice((range[1] - range[0]) / 25)
+  legend()
+}
 
 // Shadows are drawn within reach of a point, the closer the sharper
 function sunlight(x, y, z, reach) {
@@ -417,7 +480,7 @@ async function show(made) {
   const ground = new THREE.PlaneGeometry(2 * half, 2 * half, n - 1, n - 1), p = ground.attributes.position.array
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) p[3 * (i * n + j) + 2] = z[(n - 1 - i) * n + j]      // the plane starts at the top row
   ground.computeVertexNormals()
-  const next = new THREE.Group(), land = new THREE.Mesh(ground, landMaterial(colour))
+  const next = new THREE.Group(), land = new THREE.Mesh(ground, landMaterial({ map: colour }))
   next.add(land)
   const tri = data.subarray(3 + n * n)
   if (tri.length) {
@@ -429,7 +492,7 @@ async function show(made) {
     g.computeVertexNormals()
     next.add(new THREE.Mesh(g, land.material))
   }
-  next.children.forEach(m => { m.castShadow = m.receiveShadow = true })
+  next.children.forEach(m => { m.castShadow = m.receiveShadow = m.block = true })
   const mid = z.reduce((a, b) => a + b, 0) / z.length, [lo, hi] = z.reduce(([a, b], h) => [Math.min(a, h), Math.max(b, h)], [Infinity, -Infinity])
   surroundings.add(next, z, n, half, mid, lo)
   if (made.task) next.add(...route(made.task, half / 15))
@@ -437,13 +500,12 @@ async function show(made) {
     scene.remove(model)
     model.traverse(o => { if (o.shared) return; o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose() })
   }
-  model = Object.assign(next, { land, half, mid, pins: next.children.filter(m => m.name instanceof Function) })
+  model = Object.assign(next, { land, half, mid, lo, hi, pins: next.children.filter(m => m.name instanceof Function) })
   scene.add(model)
-  heights.lo.value = lo
-  heights.hi.value = hi
-  heights.gap.value = nice((hi - lo) / 25)
+  if (wide && !await landscape.open(made)) return
+  rescale([lo, hi])
   sunlight(0, 0, mid, 1.5 * half)
-  surroundings.driving(false)
+  surroundings.arrange()
   home()
   $('export').disabled = $('driveStart').disabled = made.preview
   facts()
@@ -459,7 +521,7 @@ async function park(group, start, z, n, step) {
   car.put(start.x / size, start.y / size, start.yaw)
   car.run(1.5, 0, 0)
   body.pose(car.state, size)
-  body.group.overview = true
+  body.group.still = true
   body.group.visible = !drive.active
   body.group.traverse(o => { o.shared = true })
   group.add(body.group)
@@ -469,12 +531,10 @@ async function park(group, start, z, n, step) {
 function home() {
   const { half, mid } = model
   camera.fov = 42
-  camera.near = 0.05
   camera.updateProjectionMatrix()
   if (framed !== half) {
     camera.position.set(-1.3 * half, -2.65 * half, 1.95 * half + mid)
     orbit.target.set(-0.02 * half, -0.2 * half, mid - 0.05 * half)
-    orbit.maxDistance = 7 * half
     orbit.update()
     framed = half
   }
@@ -484,8 +544,8 @@ function home() {
 function route(task, big) {
   const line = new THREE.CatmullRomCurve3(task.path.filter((_, i) => i % 3 === 0 || i === task.path.length - 1).map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.05)))
   const tube = radius => new THREE.Mesh(new THREE.TubeGeometry(line, 2 * task.path.length, radius, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }))
-  const wide = tube(0.03 * big), thin = tube(0.006)
-  wide.overview = thin.outside = true
+  const thick = tube(0.03 * big), thin = tube(0.006)
+  thick.still = thin.wide = true
   const pin = (at, key, colour) => {
     const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).convertSRGBToLinear() }), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * big, 0.03 * big, 1.5 * big), m)
     pole.rotation.x = Math.PI / 2
@@ -514,18 +574,18 @@ function route(task, big) {
     return g
   }
   const start = pin(task.start, 'start', '#1f5f8b')
-  start.overview = true
-  return [wide, thin, start, pin(task.goal, 'goal', '#a5352a')]
+  start.still = true
+  return [thick, thin, start, pin(task.goal, 'goal', '#a5352a')]
 }
 
 function legend() {
   $('classes').hidden = view !== 'hazards'
   $('heights').hidden = view !== 'height'
   if (!model) return
-  const { lo, hi, gap } = heights
+  const { lo, hi, gap } = heights, digits = hi.value - lo.value > 100 ? 0 : 2
   $('ramp').style.background = `linear-gradient(90deg, ${RAMP.join()})`
-  $('lowest').textContent = num(lo.value, 2) + ' m'
-  $('highest').textContent = num(hi.value, 2) + ' m'
+  $('lowest').textContent = num(lo.value, digits) + ' m'
+  $('highest').textContent = num(hi.value, digits) + ' m'
   $('gap').textContent = `${t('contours')} ${num(gap.value, 3)} m`
 }
 
@@ -537,6 +597,7 @@ $('tabs').onclick = async e => {
   heights.on.value = view === 'height' ? 1 : 0
   legend()
   if (!model) return
+  surroundings.arrange()
   if ((before === 'hazards') !== (view === 'hazards')) {
     const mine = model, map = await picture()
     if (mine !== model) return map.dispose()
@@ -546,8 +607,7 @@ $('tabs').onclick = async e => {
   draw()
 }
 
-surroundings.driving(false)
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!drive.active) { surroundings.driving(false); draw() } })
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!drive.active) { surroundings.arrange(); draw() } })
 
 engine.settings().then(data => {
   info = data

@@ -7,7 +7,7 @@ const ROVER = {
   radius: 0.056, track: 0.1194, axles: [0.137, 0, -0.137],
   spring: 132, free: -0.0647, damping: 15, droop: -0.0377, bump: 0.0104, torque: 0.4, width: 0.042,
 }
-const createRover = (ground, half) => {
+const createRover = ground => {
   const STEP = 1 / 480, G = 9.81, TYRE = 700, TYRE_DAMPING = 5, SPIN = 0.005, STOP = 6000
   const { radius: R } = ROVER
   const wheels = ROVER.axles.flatMap(x => [1, -1].map(side => ({ x, side, y: side * ROVER.track, q: -0.023, u: 0, spin: 0, angle: 0, touching: 0, soft: false })))

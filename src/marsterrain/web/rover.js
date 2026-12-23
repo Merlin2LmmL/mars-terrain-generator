@@ -73,23 +73,14 @@ const roverModel = (() => {
     return { group, pose, dispose: () => paint.dispose() }
   }
 
-  // Land beyond the terrain: the heights of the edge fade to the mean height. k: distance from the centre, 1 at the edge
-  const FADE = [[1, 0], [1.04, 0.15], [1.25, 0.6], [1.8, 0.95], [4, 1], [25, 1]]
-  const fade = k => { const i = Math.max(1, FADE.findIndex(f => f[0] >= k)), [a, b] = [FADE[i - 1], FADE[i]]; return a[1] + (b[1] - a[1]) * (k - a[0]) / (b[0] - a[0]) }
-
   // Heights as physics.js needs them, in units of the real rover
   function terrain(z, n, step, size, soft = () => false) {
-    const half = (n - 1) * step / 2 / size, fine = step / size, mid = z.reduce((a, b) => a + b, 0) / z.length, m = (n - 1) / 2
-    const node = (i, j) => {
-      if (i >= 0 && j >= 0 && i < n && j < n) return z[i * n + j] / size
-      const k = Math.max(Math.abs(i - m), Math.abs(j - m)) / m, h = z[Math.round((i - m) / k + m) * n + Math.round((j - m) / k + m)]
-      return (h + (mid - h) * (k > 24 ? 1 : fade(k))) / size
-    }
+    const half = (n - 1) * step / 2 / size, fine = step / size, last = i => Math.max(0, Math.min(n - 1, i)), node = (i, j) => z[last(i) * n + last(j)] / size
     const height = (x, y) => {
       const u = (x + half) / fine, v = (y + half) / fine, j = Math.floor(u), i = Math.floor(v), a = u - j, b = v - i
       return (node(i, j) * (1 - a) + node(i, j + 1) * a) * (1 - b) + (node(i + 1, j) * (1 - a) + node(i + 1, j + 1) * a) * b
     }
-    return createRover({ step: fine, node, height, soft }, half)
+    return createRover({ step: fine, height, soft })
   }
-  return { build, terrain, FADE }
+  return { build, terrain }
 })()

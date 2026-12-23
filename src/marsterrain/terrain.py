@@ -9,7 +9,7 @@ from . import __version__, hazards, relief
 from .net import BROWSER
 from .noise import rng
 from .params import Settings
-from .world import INTERPOLATED, MEASURED, MODELLED, World
+from .world import INTERPOLATED, MEASURED, MODELLED, open_world
 
 PIECE = 384             # points per side of the pieces that are built at the same time
 
@@ -36,7 +36,7 @@ class Terrain:
 
 def build(s, attempt=0, coarse=1, world=None):
     """coarse > 1 gives a quick preview of the same terrain on a wider grid, without a task."""
-    world = world or World(s, attempt)
+    world = world or open_world(s, attempt)
     cells = int(round(s.size / s.res)) // coarse
     n, res, dx, first = cells + 1, s.res * coarse, world.dx * coarse, -(cells // 2)
     t = Terrain(s, res, *(np.empty((n, n), kind) for kind in (float, float, np.uint8, bool, np.uint8)), [], np.empty((n, n, 3), np.uint8))
@@ -69,7 +69,7 @@ def build(s, attempt=0, coarse=1, world=None):
     t.found = hazards.assess(t.z, res, s, t.material, t.soft)
     if s.task and coarse == 1:
         t.task = hazards.plan_task(t.found, res, s, rng(world.key, "task"))
-    t.info = describe(world) | dict(rocks=sum(count for _, count in done), separate_rocks=len(t.rocks), relief_m=round(float(np.ptp(t.z)), 3),
+    t.info = describe(world) | dict(rocks=sum(count for _, count in done), separate_rocks=len(t.rocks), relief_m=round(float(np.ptp(t.z)), 3), low_m=float(low),
                                     real_range=relief.compare(t, s.region) if world.fine is None else {})
     return t
 
@@ -80,7 +80,7 @@ def describe(world):
     info = dict(version=__version__, source="generated", region=s.region, attempt=world.attempt)
     if s.place:
         info |= dict(source="estimated from global data" if s.estimated else "real place", place=f"{world.product}, {world.lon:.4f} E {world.lat:.4f} N",
-                     model=world.product, lon=world.lon, lat=world.lat, extra_sources=["mola_hrsc"] + ["hirise"] * (not s.estimated), **world.info)
+                     model=world.product, lon=world.lon, lat=world.lat, start_m=round(world.start, 1), extra_sources=["mola_hrsc"] + ["hirise"] * (not s.estimated), **world.info)
     half = np.array([-world.half, world.half])
     return info | dict(craters=len(world.craters(half, half)), rock_share_k=round(world.k, 4), cliff_share=round(world.cliffs, 4))
 

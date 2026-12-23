@@ -1,23 +1,39 @@
 // Test drive with the rover of physics.js
 const drive = (() => {
-  const SOFT_SAND = 4, SPEED = 0.6, FAST = 1.4, TURN = 1.7, CURVE = 1.2
+  const SPEED = 0.6, FAST = 1.4, TURN = 1.7, CURVE = 1.2
   const LOOKS = ['chase', 'front', 'free']
-  let ground = null, rover, car, trail, points, state, keys = new Set(), touch = {}, frame = 0, last = 0, look = 'chase', wanted = 0
+  let ground = null, before = false, rover, car = null, trail, points, state, keys = new Set(), touch = {}, frame = 0, last = 0, look = 'chase', wanted = 0
   const chase = { around: 0, up: 0.27, far: 1.45, heading: 0, moved: 0 }
 
-  const at = (x, y) => {
-    const { n, step, half, z } = ground
-    const u = Math.min(n - 1.001, Math.max(0, (x + half) / step)), v = Math.min(n - 1.001, Math.max(0, (y + half) / step))
-    const j = Math.floor(u), i = Math.floor(v), a = u - j, b = v - i, k = i * n + j
-    return (z[k] * (1 - a) + z[k + 1] * a) * (1 - b) + (z[k + n] * (1 - a) + z[k + n + 1] * a) * b
+  // Heights around the rover: fine ones under the wheels, wider ones as far as the LiDAR reaches
+  const read = (p, x, y) => {
+    const u = (x - p.x0) / p.step, v = (y - p.y0) / p.step, j = Math.floor(u), i = Math.floor(v), a = u - j, b = v - i, k = i * p.n + j
+    if (i < 0 || j < 0 || i > p.n - 2 || j > p.n - 2) return NaN
+    return (p.z[k] * (1 - a) + p.z[k + 1] * a) * (1 - b) + (p.z[k + p.n] * (1 - a) + p.z[k + p.n + 1] * a) * b
   }
-  const land = (x, y) => car.height(x / ground.size, y / ground.size) * ground.size       // also beyond the edge
+  const at = (x, y) => { const h = read(ground.near, x, y); return h === h ? h : read(ground.far, x, y) }
+  const below = (x, y) => {
+    const { near } = ground, i = Math.round((y - near.y0) / near.step), j = Math.round((x - near.x0) / near.step)
+    return near.ground[Math.max(0, Math.min(near.n - 1, i)) * near.n + Math.max(0, Math.min(near.n - 1, j))]
+  }
+  // Follows the rover. When finer tiles arrive the ground changes a little, the rover is then lifted with it.
+  function survey(x, y) {
+    const { near, far } = ground, moved = (p, k) => !p || Math.max(Math.abs(x - p.x), Math.abs(y - p.y)) > k * p.step * p.n, news = ground.version !== landscape.version, before = near && at(x, y)
+    if (moved(far, 0.1) || (news && !far.whole && performance.now() - far.time > 500)) {
+      ground.far = Object.assign(landscape.patch(x, y, 2, 1000), { x, y, time: performance.now() })
+      if (scan) scan.plane = plane(x, y)
+    }
+    if (!moved(near, 0.25) && !(news && !near.whole)) return
+    ground.near = Object.assign(landscape.patch(x, y, 0, 240), { x, y })
+    ground.version = landscape.version
+    const lift = at(x, y) - before
+    if (near && Math.abs(lift) > 0.002) { car.state.p[2] += lift / ground.size; state.p[2] += lift }
+  }
   const hazard = (x, y) => {
-    const { n, step, half, code } = ground
-    if (Math.max(Math.abs(x), Math.abs(y)) > half) return { level: -1 }
+    const { n, step, half, code } = ground, kind = below(x, y) & 7, soft = below(x, y) > 7
+    if (Math.max(Math.abs(x), Math.abs(y)) > half) return { kind, soft }
     const c = i => Math.min(n - 1, Math.max(0, Math.round((i + half) / step)))
-    const v = code[c(y) * n + c(x)]
-    return { level: v % 4, kind: Math.floor(v / 4) }
+    return { level: code[c(y) * n + c(x)] % 4, kind, soft }
   }
 
   // What the upside-down LiDAR has hit so far, one point per 5 cm cell. Directions are random because a Livox Mid-360 never repeats its pattern either.
@@ -29,22 +45,23 @@ const drive = (() => {
   const colour = new THREE.Color(), ray = new THREE.Vector3(), eye = new THREE.Vector3()
   let scan = null, show = 'inset'
 
-  // Colours show the height above the plane through the terrain, otherwise a sloping terrain hides its own hills
-  function relief() {
-    const spots = [], half = ground.half * 0.98
-    for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) spots.push([i * half / 20, j * half / 20])
-    const z = spots.map(q => at(...q)), xx = spots.reduce((a, q) => a + q[0] * q[0], 0)
-    const [east, north] = [0, 1].map(k => spots.reduce((a, q, i) => a + q[k] * z[i], 0) / xx)
-    const above = spots.map((q, i) => z[i] - east * q[0] - north * q[1]).sort((a, b) => a - b)
-    return { east, north, lo: above[Math.floor(0.03 * above.length)], hi: above[Math.floor(0.97 * above.length)] }
+  // Colours show the height above the plane through the surroundings, otherwise a sloping terrain hides its own hills
+  function plane(x, y) {
+    const spots = []
+    for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) spots.push([0.7 * ground.size * i, 0.7 * ground.size * j])
+    const z = spots.map(q => read(ground.far, x + q[0], y + q[1]) || 0), mean = z.reduce((a, b) => a + b) / z.length, xx = spots.reduce((a, q) => a + q[0] * q[0], 0)
+    const [east, north] = [0, 1].map(k => spots.reduce((a, q, i) => a + q[k] * z[i], 0) / xx), base = mean - east * x - north * y
+    const above = spots.map((q, i) => z[i] - mean - east * q[0] - north * q[1]).sort((a, b) => a - b)
+    return { east, north, base, lo: above[Math.floor(0.03 * above.length)], hi: above[Math.floor(0.97 * above.length)] }
   }
 
+  // The oldest points make room for new ones
   function newScan() {
     if (scan) scene.remove(scan.points)
-    const n = Math.min(1200, Math.ceil(2 * ground.half / 0.05)), g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * n * n), 3))
-    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(3 * n * n), 3, true))
-    scan = { n, ...relief(), count: 0, seen: new Uint8Array(n * n), points: new THREE.Points(g, new THREE.PointsMaterial({ size: 0.045, vertexColors: true })) }
+    const most = 1.2e6, g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * most), 3))
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(3 * most), 3, true))
+    scan = { most, plane: plane(...state.p), count: 0, seen: new Set(), cells: new Float64Array(most), points: new THREE.Points(g, new THREE.PointsMaterial({ size: 0.045, vertexColors: true, fog: false })) }
     scan.points.frustumCulled = false
     scene.add(scan.points)
   }
@@ -53,16 +70,17 @@ const drive = (() => {
   function hit() {
     const over = r => eye.z + r * ray.z - at(eye.x + r * ray.x, eye.y + r * ray.y)
     let last = 0.2
-    for (let r = last; r < LIDAR.range; last = r, r += Math.max(ground.step, 0.012 * r)) {
-      if (Math.max(Math.abs(eye.x + r * ray.x), Math.abs(eye.y + r * ray.y)) > ground.half) return 0
-      if (over(r) > 0) continue
+    for (let r = last; r < LIDAR.range; last = r, r += Math.max(ground.near.step, 0.012 * r)) {
+      const gap = over(r)
+      if (gap > 0) continue
+      if (gap !== gap) return 0
       for (let i = 0; i < 5; i++) { const m = (last + r) / 2; if (over(m) > 0) last = m; else r = m }
       return r
     }
     return 0
   }
   function measure(dt) {
-    const { position, color } = scan.points.geometry.attributes, first = scan.count, cell = 2 * ground.half / scan.n
+    const { position, color } = scan.points.geometry.attributes, first = scan.count, { east, north, base, lo, hi } = scan.plane
     rover.group.updateMatrixWorld()
     eye.set(LIDAR.x, 0, LIDAR.z).applyMatrix4(rover.group.matrixWorld)
     for (let k = 0; k < LIDAR.rate * dt; k++) {
@@ -72,29 +90,33 @@ const drive = (() => {
       if (!r) continue
       r += 2 * LIDAR.noise * (Math.random() + Math.random() + Math.random() - 1.5)
       const x = eye.x + r * ray.x, y = eye.y + r * ray.y, z = eye.z + r * ray.z
-      const c = Math.floor((y + ground.half) / cell) * scan.n + Math.floor((x + ground.half) / cell)
-      if (scan.seen[c] !== 0) continue
-      scan.seen[c] = 1
-      position.setXYZ(scan.count, x, y, z)
-      const high = (z - scan.east * x - scan.north * y - scan.lo) / (scan.hi - scan.lo || 1)
+      const c = (Math.floor(20 * y) + 2 ** 25) * 2 ** 26 + Math.floor(20 * x) + 2 ** 25, i = scan.count % scan.most      // cells of 5 cm
+      if (scan.seen.has(c)) continue
+      if (scan.count >= scan.most) scan.seen.delete(scan.cells[i])
+      scan.seen.add(c)
+      scan.cells[i] = c
+      position.setXYZ(i, x, y, z)
+      const high = (z - base - east * x - north * y - lo) / (hi - lo || 1)
       colour.setHSL(0.68 * (1 - Math.max(0, Math.min(1, high))), 0.9, 0.55).convertSRGBToLinear()
-      color.setXYZ(scan.count++, colour.r, colour.g, colour.b)
+      color.setXYZ(i, colour.r, colour.g, colour.b)
+      scan.count++
     }
     for (const b of [position, color]) {
-      b.updateRange = { offset: 3 * first, count: 3 * (scan.count - first) }
+      const from = first % scan.most, added = scan.count - first
+      b.updateRange = from + added > scan.most ? { offset: 0, count: -1 } : { offset: 3 * from, count: 3 * added }
       b.needsUpdate = scan.count > first
     }
-    scan.points.geometry.setDrawRange(0, scan.count)
+    scan.points.geometry.setDrawRange(0, Math.min(scan.count, scan.most))
   }
   function present(mode) {
+    surroundings.arrange(mode === 'points')
     scan.points.visible = mode !== 'terrain'
-    model.children.forEach(m => { m.visible = mode !== 'points' && !m.overview })
-    scene.background = mode === 'points' ? NIGHT : HAZE
+    if (mode === 'points') scene.background = NIGHT
   }
   // Main view, and in the corner the map as the LiDAR builds it
-  function render() {
+  function picture() {
     present(show === 'points' ? 'points' : 'terrain')
-    draw()
+    render()
     if (show !== 'inset') return
     const { clientWidth: W, clientHeight: H } = renderer.domElement, w = Math.round(Math.min(360, 0.4 * W)), h = Math.round(0.72 * w), k = ground.size, [x, y, z] = state.p, c = Math.cos(chase.heading), d = Math.sin(chase.heading)
     above.position.set(x - 2.8 * k * c, y - 2.8 * k * d, z + 3.6 * k)
@@ -113,6 +135,7 @@ const drive = (() => {
   // Lengths are divided by the size of the rover, times by its root: a rover twice as long then moves like one twice as long
   function advance(dt, throttle, turn, fast) {
     const k = ground.size, s = state, before = s.p
+    survey(before[0], before[1])
     car.run(dt / Math.sqrt(k), throttle * (fast ? FAST : SPEED), (throttle < 0 ? -turn : turn) * (throttle ? CURVE : TURN))
     s.p = car.state.p.map(v => v * k)
     const [x, y, z] = s.p, step = Math.hypot(x - before[0], y - before[1])
@@ -123,7 +146,7 @@ const drive = (() => {
     s.tipped = s.lean > 70 ? s.tipped + dt : 0
     if (current.task && !s.arrived && Math.hypot(x - current.task.goal.x, y - current.task.goal.y) < 0.4 * k) s.arrived = s.distance
     const n = points.length / 3
-    if (Math.hypot(x - points[3 * n - 3], y - points[3 * n - 2]) > 0.08) points.push(x, y, land(x, y) + 0.015)
+    if (Math.hypot(x - points[3 * n - 3], y - points[3 * n - 2]) > 0.08) points.push(x, y, at(x, y) + 0.015)
   }
 
   function place(dt) {
@@ -144,7 +167,7 @@ const drive = (() => {
       if (state.speed > 0.1 && performance.now() - chase.moved > 1500) chase.around *= 1 - Math.min(1, 1.5 * dt)
       const a = chase.heading + Math.PI + chase.around, flat = chase.far * k * Math.cos(chase.up)
       const eye = new THREE.Vector3(x + flat * Math.cos(a), y + flat * Math.sin(a), z + 0.1 * k + chase.far * k * Math.sin(chase.up))
-      eye.z = Math.max(eye.z, land(eye.x, eye.y) + 0.12 * k)
+      eye.z = Math.max(eye.z, at(eye.x, eye.y) + 0.12 * k)
       camera.position.lerp(eye, state.fresh ? 1 : Math.min(1, 9 * dt))
       camera.lookAt(x, y, z + 0.22 * k)
     } else if (look === 'front') {
@@ -162,9 +185,9 @@ const drive = (() => {
   }
 
   function report() {
-    const s = state, level = ['safe', 'risky', 'impassable'][s.under.level] || 'outside'
+    const s = state, level = ['safe', 'risky', 'impassable'][s.under.level], spot = position()
     const rows = [[t('speed'), num(s.speed < 0.02 ? 0 : s.speed, 2) + ' m/s'], [t('driven'), num(s.distance) + ' m'], [t('tilt'), num(s.lean, 0) + '°'],
-      [t('underground'), t(level) + (s.under.kind === SOFT_SAND ? ', ' + t('softsand') : ''), level], [t('mapped'), num(100 * scan.count / scan.n ** 2, 0) + ' %']]
+      [t('underground'), (s.under.soft ? t('softsand') : t('ground')[s.under.kind]) + (level ? ', ' + t(level) : ''), level], ...spot, [t('mapped'), num(scan.count / 400, 0) + ' m²']]
     $('driveFacts').replaceChildren(...rows.map(([a, b, mark]) => {
       const r = document.createElement('tr'), [th, td] = [document.createElement('th'), document.createElement('td')]
       th.textContent = a
@@ -175,6 +198,15 @@ const drive = (() => {
     }))
     $('driveNote').textContent = s.tipped > 0.8 ? t('tipped') : s.arrived ? t('arrived')(num(s.arrived)) : ''
     $('driveUpright').classList.toggle('primary', s.tipped > 0.8)
+  }
+
+  // Where the rover is on Mars, or how far from the centre of a generated terrain
+  function position() {
+    const { place, scale } = current.settings, [x, y, z] = state.p
+    if (!place) return [[t('position'), `${num(x)} m, ${num(y)} m`]]
+    const [, lon0, lat0] = place.split(',').map(Number), RAD = Math.PI / 180, away = Math.hypot(x, y) * scale / 3389500 || 1e-12, b = Math.atan2(x, y), s = Math.sin(lat0 * RAD), c = Math.cos(lat0 * RAD)
+    const lat = Math.asin(s * Math.cos(away) + c * Math.sin(away) * Math.cos(b)), lon = lon0 + Math.atan2(Math.sin(b) * Math.sin(away) * c, Math.cos(away) - s * Math.sin(lat)) / RAD
+    return [[t('position'), `${num(Math.abs(lat / RAD), 5)}° ${lat < 0 ? 'S' : 'N'}, ${num(Math.abs(lon), 5)}° ${lon < 0 ? 'W' : t('east')}`], [t('height'), num(current.info.start_m + current.info.low_m + z * scale, 0) + ' m']]
   }
 
   function input() {
@@ -190,12 +222,15 @@ const drive = (() => {
     place(dt)
     report()
     measure(dt)
-    render()
+    landscape.focus({ x: state.p[0], y: state.p[1] })
+    picture()
     frame = requestAnimationFrame(tick)
   }
 
   function reset() {
     const a = current.task?.start || current.spawn, k = ground.size
+    ground.near = ground.far = null
+    survey(a.x, a.y)
     car.put(a.x / k, a.y / k, a.yaw)
     car.run(0.6, 0, 0)
     state = { p: car.state.p.map(v => v * k), distance: 0, speed: 0, lean: 0, under: hazard(a.x, a.y), tipped: 0, arrived: 0, fresh: true }
@@ -215,18 +250,31 @@ const drive = (() => {
     const mine = ++wanted, id = current.id
     $('driveStart').disabled = true
     try {
-      const [buffer, body] = await Promise.all([engine.ground(id), roverModel.build()]), data = new Float32Array(buffer), n = data[0], step = data[1]
+      say(t(SITE && !loaded ? 'loading' : 'working'))
+      const [buffer, body] = await Promise.all([engine.ground(id), roverModel.build(), landscape.open(current)]), data = new Float32Array(buffer), n = data[0], step = data[1]
       if (mine !== wanted || id !== current.id) return
-      const size = values.rover_length / 0.4
-      ground = { n, step, size, half: (n - 1) * step / 2, z: data.subarray(2, 2 + n * n), code: data.subarray(2 + n * n) }
-      car = roverModel.terrain(ground.z, n, step, size, (x, y) => hazard(x * size, y * size).kind === SOFT_SAND)
+      const size = current.settings.rover_length / 0.4, a = current.task?.start || current.spawn
+      before = wide
+      wide = true
+      landscape.focus(a)
+      surroundings.arrange()
+      while (!landscape.patch(a.x, a.y, 0, 60).whole) {
+        draw()
+        await new Promise(done => setTimeout(done, 60))
+        if (mine !== wanted) return
+      }
+      ground = { n, step, size, half: (n - 1) * step / 2, code: data.subarray(2 + n * n), near: null, far: null, version: -1 }
+      car = createRover({ step: landscape.patch(a.x, a.y, 0, 2).step / size, height: (x, y) => at(x * size, y * size) / size, soft: (x, y) => below(x * size, y * size) > 7 })
       rover = body
-    } finally { $('driveStart').disabled = false }
+      say('')
+    } finally {
+      $('driveStart').disabled = false
+      if (mine === wanted && !ground) { wide = before; surroundings.arrange() }
+    }
     reset()
     trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(0x1f5f8b).convertSRGBToLinear() }))
     trail.frustumCulled = false
     scene.add(rover.group, trail)
-    surroundings.driving(true)
     document.activeElement?.blur()
     $('drive').hidden = false
     document.body.classList.add('driving')
@@ -240,14 +288,15 @@ const drive = (() => {
     cancelAnimationFrame(frame)
     scene.remove(rover.group, trail, scan.points)
     rover.dispose()
-    model?.children.forEach(m => { m.visible = true })
-    ground = null
+    ground = car = null
+    landscape.focus(null)
     keys.clear()
     $('drive').hidden = true
     document.body.classList.remove('driving')
     camera.up.set(0, 0, 1)
     orbit.enabled = true
-    surroundings.driving(false)
+    wide = before
+    surroundings.arrange()
     if (model) sunlight(0, 0, model.mid, 1.5 * model.half)
     framed = 0
     home()
@@ -257,7 +306,6 @@ const drive = (() => {
     orbit.enabled = look === 'free'
     if (look === 'free') { orbit.target.set(...state.p); camera.up.set(0, 0, 1) }
     camera.fov = look === 'front' ? 70 : 42
-    camera.near = 0.03
     camera.updateProjectionMatrix()
     $('driveCamera').value = look
     if (state) state.fresh = true
