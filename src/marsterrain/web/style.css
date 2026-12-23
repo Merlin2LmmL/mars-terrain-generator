@@ -12,7 +12,7 @@ button.quiet { background: none; color: var(--soft); padding: 4px; }
 :focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 
 aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-aside header { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 18px; }
+aside header { display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 14px 14px 8px 18px; }
 aside header a { margin-left: auto; padding: 4px; color: var(--soft); text-decoration: none; }
 aside header a:hover { text-decoration: underline; }
 h1 { font-size: 14px; font-weight: 650; margin: 0; white-space: nowrap; }

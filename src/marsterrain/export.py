@@ -131,7 +131,8 @@ def rock_mesh(t):
     return np.concatenate(vs), np.concatenate(fs)
 
 
-def world_sdf(parts, name, gravity):
+def world_sdf(parts, name, gravity, size):
+    # No shadows: every camera would draw the whole terrain again for them, and the LiDAR does not see them.
     # Gazebo does not turn y-up glTF files upright by itself
     visual = '<visual name="surface"><pose>0 0 0 1.5707963 0 0</pose><geometry><mesh><uri>meshes/terrain.glb</uri></mesh></geometry></visual>'
 
@@ -140,7 +141,11 @@ def world_sdf(parts, name, gravity):
         return (f'<collision name="{part}"><geometry><mesh><uri>meshes/{part}.stl</uri></mesh></geometry>'
                 f"<surface><friction><ode><mu>{mu}</mu><mu2>{mu}</mu2></ode></friction></surface></collision>")
 
-    shapes = "\n      ".join([visual] + [contact(p) for p in parts])
+    # walls that only stop the wheels: the LiDAR sees visuals, not collisions
+    d = size / 2 + 0.05
+    walls = [f'<collision name="edge_{i}"><pose>{x} {y} 0 0 0 0</pose><geometry><box><size>{w} {h} 40</size></box></geometry></collision>'
+             for i, (x, y, w, h) in enumerate(((d, 0, 0.1, size), (-d, 0, 0.1, size), (0, d, size, 0.1), (0, -d, size, 0.1)))]
+    shapes = "\n      ".join([visual] + [contact(p) for p in parts] + walls)
     return f"""<?xml version="1.0"?>
 <sdf version="1.9">
   <world name="{name}">
@@ -151,8 +156,8 @@ def world_sdf(parts, name, gravity):
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
     <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
     <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
-    <scene><ambient>0.45 0.38 0.32 1</ambient><background>0.78 0.66 0.52 1</background><shadows>true</shadows></scene>
-    <light type="directional" name="sun"><pose>0 0 10 0 0 0</pose><direction>-0.6 0.35 -0.55</direction><diffuse>0.95 0.88 0.80 1</diffuse><cast_shadows>true</cast_shadows></light>
+    <scene><ambient>0.45 0.38 0.32 1</ambient><background>0.78 0.66 0.52 1</background><shadows>false</shadows></scene>
+    <light type="directional" name="sun"><pose>0 0 10 0 0 0</pose><direction>-0.6 0.35 -0.55</direction><diffuse>0.95 0.88 0.80 1</diffuse><cast_shadows>false</cast_shadows></light>
     <model name="terrain"><static>true</static><link name="ground">
       {shapes}
     </link></model>
@@ -236,7 +241,7 @@ def export(t, folder, world_name="mars", gravity=EARTH, support_grid=0.4, light=
     if obj:
         Image.fromarray(surface[0]["texture"]).save(out / "meshes" / "colour.png")
         write_obj(out / "meshes" / "ground.obj", v, f, uv, "colour.png")
-    (out / "world.sdf").write_text(world_sdf(parts, world_name, gravity))
+    (out / "world.sdf").write_text(world_sdf(parts, world_name, gravity, t.size))
 
     t.info["mesh_error_p99_m"] = round(error, 4)
     np.savez_compressed(out / "truth.npz", height=t.z, material=t.material, slope=t.found.slope, step=t.found.step,

@@ -65,6 +65,14 @@ Presets: `mixed`, `plain`, `slabs`, `dunes`, `crater`, `boulders`.
 | `supports.csv` | heights on a 40 cm grid, for building the terrain for real |
 | `report.json`, `report.md` | all settings, sources, assumptions, task and path |
 
+### Drive in Gazebo
+
+`gz sim my_terrain/world.sdf` opens the world. Spawn your robot at `task.start` from `report.json`, for example with `ros2 run ros_gz_sim create`.
+[examples/luemmelbot.launch.py](examples/luemmelbot.launch.py) shows how to put a terrain into an existing ROS 2 launch file.
+
+If it runs slowly, look at the cameras first: on a laptop with integrated graphics, two wide-angle cameras cost far more than the terrain.
+Shadows are off for the same reason. Invisible walls keep the robot from driving over the edge.
+
 `python scripts/check_gazebo.py my_terrain` loads a terrain in Gazebo and compares a LiDAR scan with the truth map.
 
 ## How accurate is it
