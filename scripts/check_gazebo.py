@@ -43,11 +43,19 @@ def topic(which):
     return json.loads(r.stdout.splitlines()[0])
 
 
+def sim_time():
+    t = topic("/stats")["simTime"]
+    return int(t.get("sec", 0)) + t.get("nsec", 0) / 1e9
+
+
 try:
     scan = topic("/probe")
     loaded = time.time() - begin
-    time.sleep(4)
-    stats, poses = topic("/stats"), topic(f"/world/{name}/pose/info")
+    time.sleep(3)
+    before, clock = sim_time(), time.time()
+    time.sleep(8)
+    speed = (sim_time() - before) / (time.time() - clock)
+    poses = topic(f"/world/{name}/pose/info")
 finally:
     os.killpg(sim.pid, signal.SIGKILL)
     test.unlink()
@@ -64,10 +72,10 @@ for i in range(16):
     any_ = hit.any(1)
     want[i, any_] = s[hit.argmax(1)[any_]]
 both = np.isfinite(seen) & np.isfinite(want)
-error = np.abs(seen - want)[both]
+error = np.abs(seen[both] - want[both])
 rest = {p["name"]: p["position"] for p in poses["pose"] if p.get("name", "").startswith("box")}
 gap = np.array([rest[f"box{i}"].get("z", 0) - height([rest[f"box{i}"].get("x", 0)], [rest[f"box{i}"].get("y", 0)])[0] for i in range(len(spots))])
-print(f"first scan after {loaded:.1f} s, real time factor {stats.get('realTimeFactor', 0):.2f}")
+print(f"first scan after {loaded:.1f} s, then {speed:.1f} x real time")
 print(f"LiDAR: {both.sum()} of {np.isfinite(want).sum()} expected hits, error median {1000 * np.median(error):.0f} mm, 90 % below {1000 * np.percentile(error, 90):.0f} mm")
 print("box centres above ground (cm, 5 expected):", (100 * gap).round(1).tolist())
 ok = both.sum() > 0.97 * np.isfinite(want).sum() and np.median(error) < 0.03 and np.all(gap > 0)

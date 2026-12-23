@@ -230,7 +230,7 @@ Zielwert (nicht gemessen): unter 10 s je Gelände von 30 × 30 m bei 2 cm Raster
 - Python 3.12 mit numpy, scipy und rasterio für alles, was rechnet. Die Webansicht (three.js, Leaflet) zeigt nur an.
 - Neues Projekt. Aus dem alten Ordner `Terrain-Generator` werden die Kartenansicht und das Lesen der HiRISE-Ausschnitte übernommen, der Rest nicht. Der alte Ordner bleibt unverändert.
 - Marsdaten werden bei Bedarf direkt von NASA/USGS geladen und lokal zwischengespeichert, nicht im Repository verteilt. Im Repository liegen nur die berechneten Kennwerte und einige kleine Beispielgelände, damit der Generator ohne Internet läuft.
-- **Vorversuch in Gazebo 8.11 (23.12.2026, Laptop):** Als Dreiecksnetz sieht der LiDAR das Gelände (Fehler im Median 5 mm), Körper liegen richtig auf, 2 Mio. Dreiecke laden in 8 s und laufen ohne Rover mit 2,2-facher Echtzeit. Als Höhenkarte kam innerhalb von 90 s kein LiDAR-Scan. Exportiert wird deshalb ein Netz mit höchstens 2 Mio. Dreiecken.
+- **Vorversuch in Gazebo 8.11 (23.12.2026, Laptop):** Als Dreiecksnetz sieht der LiDAR das Gelände (Fehler im Median 5 mm), Körper liegen richtig auf, 2 Mio. Dreiecke laden in 8 s und laufen ohne Rover mit 2,2-facher Echtzeit. Das fertige Gelände läuft mit LiDAR und acht rollenden Kugeln mit 3,2-facher Echtzeit, in Kacheln geteilt nur mit 1,4- bis 2,6-facher. Als Höhenkarte kam innerhalb von 90 s kein LiDAR-Scan. Exportiert wird deshalb ein Netz mit höchstens 2 Mio. Dreiecken.
 - Automatische Tests: Wiederholbarkeit, Steinverteilung gegen Formel, gemessene Formen unverändert, sicherer Weg vorhanden, Export lädt in Gazebo.
 
 ## 13. GitHub
