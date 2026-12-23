@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mars-terrain-generator"
+version = "0.1.0"
+description = "Mars-like terrain for rover simulation, fitted to HiRISE and Perseverance data"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Merlin Ortner"}]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "pillow>=10", "rasterio>=1.3"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+mars-terrain = "marsterrain.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+marsterrain = ["data/*.json", "web/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

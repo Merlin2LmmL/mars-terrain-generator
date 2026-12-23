@@ -1,0 +1,212 @@
+"""Writes a terrain for Gazebo and other simulators, with truth map and report."""
+import json
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy.ndimage import map_coordinates
+
+from . import look
+from .hazards import KINDS
+from .params import FIELDS
+from .sources import ASSUMPTION, SOURCES
+from .terrain import INTERPOLATED, MEASURED, MODELLED
+
+MAX_NODES = 1001        # per side; 2 million triangles load in Gazebo in about 8 s on a laptop
+FRICTION = {"firm": 0.9, "soft": 0.35, "rocks": 0.9}
+EARTH, MARS = 9.81, 3.72
+
+
+def write_stl(path, vertices, faces):
+    tri = vertices[faces].astype("<f4")
+    nrm = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+    rec = np.zeros(len(faces), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+    rec["n"], rec["v"] = nrm, tri
+    with open(path, "wb") as f:
+        f.write(b"mars terrain".ljust(80, b" ") + np.uint32(len(faces)).tobytes() + rec.tobytes())
+
+
+def write_obj(path, vertices, faces, uv, texture):
+    name = Path(path).stem
+    Path(path).with_suffix(".mtl").write_text(f"newmtl {name}\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\nmap_Kd {texture}\n")
+    with open(path, "w") as f:
+        f.write(f"mtllib {name}.mtl\no {name}\n")
+        np.savetxt(f, vertices, "v %.4f %.4f %.4f")
+        np.savetxt(f, uv, "vt %.5f %.5f")
+        f.write(f"usemtl {name}\n")
+        g = faces + 1
+        np.savetxt(f, np.c_[g[:, 0], g[:, 0], g[:, 1], g[:, 1], g[:, 2], g[:, 2]], "f %d/%d %d/%d %d/%d")
+
+
+def ground_mesh(t, nodes=MAX_NODES):
+    """Triangles of the ground without the separate rocks, centred on the origin. Also returns the height error."""
+    n = t.ground.shape[0]
+    k = min(n, nodes)
+    at = np.linspace(0, n - 1, k)
+    i, j = np.meshgrid(at, at, indexing="ij")
+    z = t.ground if k == n else map_coordinates(t.ground, [i, j], order=1)
+    x = at * t.res - t.size / 2
+    X, Y = np.meshgrid(x, x)
+    v = np.c_[X.ravel(), Y.ravel(), z.ravel()]
+    ids = np.arange(k * k).reshape(k, k)
+    a, b, c, d = ids[:-1, :-1].ravel(), ids[:-1, 1:].ravel(), ids[1:, 1:].ravel(), ids[1:, :-1].ravel()
+    faces = np.stack([np.c_[a, b, c], np.c_[a, c, d]], 1).reshape(-1, 3)
+    back = np.arange(n) * (k - 1) / (n - 1)
+    error = np.abs(map_coordinates(z, np.meshgrid(back, back, indexing="ij"), order=1) - t.ground)
+    mid = np.minimum(((at[:-1] + at[1:]) / 2).round().astype(int), n - 1)
+    soft = np.repeat(t.soft[np.ix_(mid, mid)].ravel(), 2)
+    uv = np.c_[(X.ravel() / t.size + 0.5), (Y.ravel() / t.size + 0.5)]
+    return v, faces, uv, soft, float(np.percentile(error, 99))
+
+
+def rock_mesh(t):
+    if not t.rocks:
+        return np.empty((0, 3)), np.empty((0, 3), int)
+    vs, fs, start = [], [], 0
+    for r in t.rocks:
+        vs.append(r.vertices + [r.x - t.size / 2, r.y - t.size / 2, 0])
+        fs.append(r.faces + start)
+        start += len(r.vertices)
+    return np.concatenate(vs), np.concatenate(fs)
+
+
+def world_sdf(parts, name, gravity):
+    def body(part):
+        look_at = "ground.obj" if part == "ground" else "rocks.stl"
+        colour = "" if part == "ground" else "<material><ambient>0.40 0.32 0.26 1</ambient><diffuse>0.40 0.32 0.26 1</diffuse><specular>0 0 0 1</specular></material>"
+        return f'<visual name="{part}"><geometry><mesh><uri>meshes/{look_at}</uri></mesh></geometry>{colour}</visual>'
+
+    def contact(part):
+        mu = FRICTION[part]
+        return (f'<collision name="{part}"><geometry><mesh><uri>meshes/{part}.stl</uri></mesh></geometry>'
+                f"<surface><friction><ode><mu>{mu}</mu><mu2>{mu}</mu2></ode></friction></surface></collision>")
+
+    shapes = "\n      ".join([body("ground")] + ([body("rocks")] if "rocks" in parts else []) + [contact(p) for p in parts])
+    return f"""<?xml version="1.0"?>
+<sdf version="1.9">
+  <world name="{name}">
+    <gravity>0 0 -{gravity}</gravity>
+    <physics name="1ms" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>1.0</real_time_factor></physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <scene><ambient>0.45 0.38 0.32 1</ambient><background>0.78 0.66 0.52 1</background><shadows>true</shadows></scene>
+    <light type="directional" name="sun"><pose>0 0 10 0 0 0</pose><direction>-0.6 0.35 -0.55</direction><diffuse>0.95 0.88 0.80 1</diffuse><cast_shadows>true</cast_shadows></light>
+    <model name="terrain"><static>true</static><link name="ground">
+      {shapes}
+    </link></model>
+  </world>
+</sdf>
+"""
+
+
+def task_dict(t):
+    if t.task is None:
+        return None
+    half = t.size / 2
+    place = lambda p: dict(x=round(p[0] - half, 3), y=round(p[1] - half, 3), z=round(float(height(t, *p)), 3))
+    a, b = np.array(t.task.start), np.array(t.task.goal)
+    first = t.task.path[min(5, len(t.task.path) - 1)] - a
+    return dict(start=place(a) | dict(yaw=round(float(np.arctan2(first[1], first[0])), 3)), goal=place(b),
+                safe_path_m=round(float(t.task.length), 2), straight_line_m=round(float(t.task.direct), 2),
+                straight_line_blocked=t.task.direct_blocked,
+                path=[[round(float(v), 2) for v in p - half] for p in t.task.path])
+
+
+def height(t, x, y):
+    return map_coordinates(t.z, [[y / t.res], [x / t.res]], order=1, mode="nearest")[0]
+
+
+def summary(t):
+    c, k, o = t.found.classes, t.found.kinds, t.origin
+    return dict(
+        safe=round(float(np.mean(c == 0)), 4), risky=round(float(np.mean(c == 1)), 4), impassable=round(float(np.mean(c == 2)), 4),
+        kinds={name: round(float(np.mean(k == i)), 4) for i, name in enumerate(KINDS) if i},
+        measured=round(float(np.mean(o == MEASURED)), 4), interpolated=round(float(np.mean(o == INTERPOLATED)), 4),
+        modelled=round(float(np.mean(o == MODELLED)), 4))
+
+
+def report(t):
+    """Everything needed to repeat and to cite this terrain."""
+    used = {f.source for f in FIELDS.values() if f.source != ASSUMPTION} | {"golombek2003", "ruesch2019", "warner2020", "hirise"}
+    used |= set(t.info.get("extra_sources", []))
+    return dict(info=t.info, settings=t.settings.as_dict(), result=summary(t), task=task_dict(t),
+                assumptions=[k for k, f in FIELDS.items() if f.source == ASSUMPTION],
+                sources={k: SOURCES[k] for k in sorted(used)})
+
+
+def report_text(r):
+    s, i, res = r["settings"], r["info"], r["result"]
+    pct = lambda v: f"{100 * v:.1f} %"
+    lines = [f"# Mars terrain, seed {s['seed']}", "", f"Source: {i['source']} ({i.get('place', i['region'])}), program version {i['version']}",
+             f"Size {s['size']} m, scale 1:{s['scale']:g}, grid {s['res'] * 100:g} cm", "",
+             "## Measured or modelled", f"- measured: {pct(res['measured'])}", f"- interpolated: {pct(res['interpolated'])}", f"- modelled: {pct(res['modelled'])}", "",
+             "## Truth map", f"- safe {pct(res['safe'])}, risky {pct(res['risky'])}, impassable {pct(res['impassable'])}"]
+    lines += [f"- {k}: {pct(v)}" for k, v in res["kinds"].items()]
+    if r["task"]:
+        lines += ["", "## Task", f"- safe path {r['task']['safe_path_m']} m, straight line {r['task']['straight_line_m']} m"]
+    lines += [f"- rejected before this one: {len(i['rejected'])}"] if i.get("rejected") else []
+    lines += ["", "## Settings", *(f"- {k} = {v}{'  (assumption)' if k in r['assumptions'] else ''}" for k, v in s.items())]
+    lines += ["", "## Sources", *(f"- {v}" for v in r["sources"].values()), ""]
+    return "\n".join(lines)
+
+
+def export(t, folder, world_name="mars", gravity=EARTH, support_grid=0.4, light=False):
+    """Writes all files. light=True leaves out the textured mesh and pictures, for large batches."""
+    out = Path(folder)
+    (out / "meshes").mkdir(parents=True, exist_ok=True)
+    v, f, uv, soft, error = ground_mesh(t)
+    rv, rf = rock_mesh(t)
+    parts = {"firm": (v, f[~soft]), "soft": (v, f[soft]), "rocks": (rv, rf)}
+    parts = {k: p for k, p in parts.items() if len(p[1])}
+    for old in (out / "meshes").glob("*.stl"):
+        old.unlink()
+    for name, (vs, fs) in parts.items():
+        write_stl(out / "meshes" / f"{name}.stl", vs, fs)
+    rgb = (look.colours(t)[::-1] * 255).astype(np.uint8)
+    Image.fromarray(rgb).save(out / "meshes" / "colour.png")
+    write_obj(out / "meshes" / "ground.obj", v, f, uv, "colour.png")
+    (out / "world.sdf").write_text(world_sdf(parts, world_name, gravity))
+
+    t.info["mesh_error_p99_m"] = round(error, 4)
+    np.savez_compressed(out / "truth.npz", height=t.z, material=t.material, slope=t.found.slope, step=t.found.step,
+                        classes=t.found.classes, kinds=t.found.kinds, origin=t.origin, soft=t.soft, res=t.res)
+    span = float(np.ptp(t.z)) or 1.0
+    Image.fromarray(np.round((t.z[::-1] - t.z.min()) / span * 65535).astype(np.uint16)).save(out / "height.png")
+    r = report(t)
+    r["heightmap"] = dict(file="height.png", metres_per_65535=round(span, 4), size_m=t.size, first_row="north (largest y)")
+    (out / "report.json").write_text(json.dumps(r, indent=1))
+    (out / "report.md").write_text(report_text(r))
+    if not light:
+        save_pictures(t, out)
+        save_supports(t, out / "supports.csv", support_grid)
+    np.savetxt(out / "rocks.csv", [[q.x - t.size / 2, q.y - t.size / 2, q.d, np.ptp(q.vertices[:, 2])] for q in t.rocks] or np.empty((0, 4)),
+               "%.3f", ",", header="x_m,y_m,diameter_m,height_m", comments="")
+    return r
+
+
+CLASS_COLOURS = np.array([[86, 150, 96], [226, 178, 70], [196, 70, 60]], np.uint8)
+
+
+def class_picture(t):
+    shade = 0.45 + 0.55 * look.hillshade(t.z, t.res)[..., None]
+    return (CLASS_COLOURS[t.found.classes] * shade).astype(np.uint8)
+
+
+def save_pictures(t, out):
+    shade = look.hillshade(t.z, t.res)[..., None]
+    Image.fromarray((look.colours(t) * (0.25 + 0.95 * shade)).clip(0, 1).__mul__(255).astype(np.uint8)[::-1]).save(out / "view.png")
+    Image.fromarray(class_picture(t)[::-1]).save(out / "classes.png")
+
+
+def save_supports(t, path, grid):
+    """Heights for building the terrain on a grid of posts."""
+    k = np.arange(0, t.size + 1e-9, grid)
+    with open(path, "w") as f:
+        f.write("x_m,y_m,height_mm\n")
+        for y in k:
+            for x in k:
+                f.write(f"{x:.2f},{y:.2f},{1000 * height(t, x, y):.0f}\n")

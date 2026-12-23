@@ -1,0 +1,58 @@
+import json
+
+import numpy as np
+import pytest
+
+from marsterrain import cli, export, terrain
+from marsterrain.params import PRESETS, Settings
+
+SMALL = dict(size=10, res=0.04)
+
+
+def test_same_seed_same_terrain():
+    a, b = (terrain.build(Settings(seed=5, **SMALL)) for _ in range(2))
+    assert np.array_equal(a.z, b.z) and np.array_equal(a.found.classes, b.found.classes)
+    assert not np.array_equal(a.z, terrain.build(Settings(seed=6, **SMALL)).z)
+
+
+def test_changing_rocks_keeps_the_hills():
+    a, b = (terrain.build(Settings(seed=5, rocks=k, **SMALL)) for k in (0, 0.1))
+    assert a.info["rocks"] == 0 and b.info["rocks"] > 20
+    assert np.median(np.abs((a.z - a.z.mean()) - (b.z - b.z.mean()))) < 0.02
+
+
+@pytest.mark.parametrize("name", PRESETS)
+def test_presets(name):
+    t = terrain.build(Settings.preset(name, seed=2, **SMALL))
+    assert np.isfinite(t.z).all() and t.z.min() == 0
+    assert 0 < np.mean(t.found.classes == 2) < 0.6
+
+
+@pytest.mark.parametrize("change", [dict(size=3), dict(rocks=0), dict(sand=0), dict(bedrock=0), dict(hazards=0), dict(relief=0), dict(scale=1), dict(craters=0)])
+def test_extreme_settings(change):
+    assert np.isfinite(terrain.build(Settings(**(SMALL | change))).z).all()
+
+
+@pytest.mark.parametrize("bad", [dict(size=1000), dict(region="moon"), dict(rock_min=1, rock_max=0.8), dict(detour_min=1.9, detour_max=1.2)])
+def test_bad_settings_are_refused(bad):
+    with pytest.raises(ValueError):
+        Settings(**bad)
+
+
+def test_export(tmp_path):
+    t = terrain.generate(Settings(seed=3, **SMALL))
+    for _ in range(2):              # writing into an existing folder is fine
+        r = export.export(t, tmp_path)
+    world = (tmp_path / "world.sdf").read_text()
+    for name in ("firm", "rocks"):
+        assert f"meshes/{name}.stl" in world and (tmp_path / "meshes" / f"{name}.stl").stat().st_size > 84
+    truth = np.load(tmp_path / "truth.npz")
+    assert np.array_equal(truth["classes"], t.found.classes)
+    assert json.loads((tmp_path / "report.json").read_text())["settings"]["seed"] == 3
+    assert r["result"]["modelled"] == 1
+    assert "10.1016/j.pss.2021.105301" in (tmp_path / "report.md").read_text()
+
+
+def test_batch(tmp_path):
+    assert cli.main(["batch", "--count", "2", "--size", "8", "--res", "0.05", "--out", str(tmp_path), "--jobs", "2"]) == 0
+    assert len((tmp_path / "index.csv").read_text().splitlines()) == 3

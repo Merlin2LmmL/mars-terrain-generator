@@ -1,0 +1,138 @@
+"""All settings of a terrain. Lengths of natural features are in metres on Mars, rover values in model metres."""
+from dataclasses import asdict, dataclass, fields, replace
+
+from .sources import ASSUMPTION, SOURCES
+
+
+@dataclass(frozen=True)
+class Field:
+    group: str
+    lo: float
+    hi: float
+    step: float
+    unit: str
+    de: str
+    en: str
+    help_de: str
+    help_en: str
+    source: str = ASSUMPTION
+
+
+FIELDS = {
+    "size": Field("main", 3, 60, 1, "m", "Größe", "Size", "Kantenlänge des Geländes im Modell.", "Edge length of the model terrain."),
+    "rocks": Field("main", 0, 0.30, 0.01, "", "Steine", "Rocks", "Anteil der Fläche unter Steinen und Felskanten (k*).", "Area share covered by rocks and rock edges (k*).", "ruesch2021"),
+    "relief": Field("main", 0, 3, 0.05, "×", "Relief", "Relief", "1 = Höhenunterschiede wie im echten Vorbild.", "1 = height differences as in the real reference.", "hirise"),
+    "sand": Field("main", 0, 0.9, 0.05, "", "Sand", "Sand", "Anteil der Fläche mit Sandbedeckung.", "Share of the area covered by sand."),
+    "hazards": Field("main", 0, 1, 0.05, "", "Gefahren", "Hazards", "Höhe und Häufigkeit von Felsstufen und weichem Sand.", "Height and frequency of ledges and soft sand."),
+
+    "rock_min": Field("rocks", 0.1, 1, 0.05, "m", "Kleinster Stein", "Smallest rock", "Kleinere Steine werden nur als Farbe dargestellt.", "Smaller rocks are only shown as colour."),
+    "rock_max": Field("rocks", 0.5, 6, 0.1, "m", "Größter Stein", "Largest rock", "Obergrenze der Größenverteilung.", "Upper end of the size distribution.", "golombek1997"),
+    "angular": Field("rocks", 0, 1, 0.05, "", "Kantigkeit", "Angularity", "0 = gerundet, 1 = scharfkantig.", "0 = rounded, 1 = sharp-edged."),
+    "burial": Field("rocks", 0, 0.8, 0.05, "", "Vergrabung", "Burial", "Mittlerer Anteil der Steinhöhe unter der Oberfläche.", "Mean share of the rock height below ground."),
+    "clustering": Field("rocks", 0, 1, 0.05, "", "Häufung", "Clustering", "Wie stark sich Steine an Stufen und Kraterrändern sammeln.", "How strongly rocks gather at ledges and crater rims.", "golombek2021"),
+
+    "craters": Field("craters", 0, 6, 0.1, "/ha", "Krater", "Craters", "Krater über 5 m Durchmesser je Hektar auf dem Mars.", "Craters above 5 m diameter per hectare on Mars."),
+    "crater_wear": Field("craters", 0, 1, 0.05, "", "Verwitterung", "Degradation", "0 = frisch (Tiefe 0,2 × Durchmesser), 1 = fast eingeebnet.", "0 = fresh (depth 0.2 × diameter), 1 = almost levelled.", "daubar2014"),
+
+    "wind": Field("sand", 0, 360, 5, "°", "Windrichtung", "Wind direction", "Richtung, in die der Wind weht.", "Direction the wind blows towards."),
+    "ripple_length": Field("sand", 0.8, 15, 0.1, "m", "Rippelabstand", "Ripple spacing", "Abstand der Kämme. Zwischen 0,2 und 0,8 m gibt es auf dem Mars keine.", "Crest spacing. None exist on Mars between 0.2 and 0.8 m.", "lapotre2018"),
+    "ripple_height": Field("sand", 0, 0.15, 0.005, "", "Rippelhöhe", "Ripple height", "Höhe geteilt durch Abstand.", "Height divided by spacing."),
+    "soft": Field("sand", 0, 1, 0.05, "", "Weicher Sand", "Soft sand", "Anteil des Sands, auf dem Räder rutschen.", "Share of the sand on which wheels slip."),
+
+    "bedrock": Field("bedrock", 0, 0.8, 0.05, "", "Freier Fels", "Exposed bedrock", "Anteil der sandfreien Fläche mit Felsplatten.", "Share of the sand-free area with rock slabs."),
+    "slab_size": Field("bedrock", 0.4, 4, 0.1, "m", "Plattengröße", "Slab size", "Mittlerer Abstand der Risse.", "Mean spacing of the cracks."),
+    "ledge": Field("bedrock", 0, 4, 0.1, "m", "Stufenhöhe", "Ledge height", "Höhe der Felsschichten auf dem Mars.", "Thickness of the rock layers on Mars."),
+
+    "scale": Field("grid", 1, 10, 0.5, "", "Maßstab 1 :", "Scale 1 :", "5 passt die Räder von Perseverance (52,5 cm) an 11,2 cm an.", "5 matches Perseverance's wheels (52.5 cm) to 11.2 cm.", "nasa_wheels"),
+    "res": Field("grid", 0.01, 0.1, 0.005, "m", "Rasterweite", "Grid spacing", "Abstand der Höhenpunkte im Modell.", "Spacing of height points in the model."),
+
+    "step_limit": Field("rover", 0.01, 0.5, 0.005, "m", "Höchste Stufe", "Highest step", "Höhere Stufen gelten als unpassierbar.", "Higher steps count as impassable."),
+    "slope_limit": Field("rover", 5, 45, 1, "°", "Größte Neigung", "Steepest slope", "Steilere Hänge gelten als unpassierbar.", "Steeper slopes count as impassable."),
+    "rover_width": Field("rover", 0.1, 3, 0.01, "m", "Breite", "Width", "Breite über die Räder.", "Width across the wheels."),
+    "rover_length": Field("rover", 0.1, 3, 0.01, "m", "Länge", "Length", "Länge über die Räder.", "Length across the wheels."),
+    "wheel": Field("rover", 0.02, 0.6, 0.002, "m", "Raddurchmesser", "Wheel diameter", "Bestimmt, auf welcher Strecke eine Stufe zählt.", "Sets the distance over which a step counts."),
+
+    "distance": Field("task", 0.3, 0.95, 0.05, "×", "Abstand Start–Ziel", "Start–goal distance", "Luftlinie geteilt durch die Geländegröße.", "Straight line divided by the terrain size."),
+    "detour_min": Field("task", 1, 2, 0.01, "×", "Kleinster Umweg", "Smallest detour", "Sicherer Weg geteilt durch Luftlinie, mindestens.", "Safe path divided by straight line, at least."),
+    "detour_max": Field("task", 1.05, 5, 0.05, "×", "Größter Umweg", "Largest detour", "Sicherer Weg geteilt durch Luftlinie, höchstens.", "Safe path divided by straight line, at most."),
+}
+GROUPS = {
+    "main": ("Gelände", "Terrain"), "rocks": ("Steine", "Rocks"), "craters": ("Krater", "Craters"),
+    "sand": ("Sand", "Sand"), "bedrock": ("Fels", "Bedrock"), "rover": ("Rover", "Rover"),
+    "task": ("Aufgabe", "Task"), "grid": ("Maßstab und Raster", "Scale and grid"),
+}
+REGIONS = ("jezero", "gale")
+
+
+@dataclass(frozen=True)
+class Settings:
+    seed: int = 1
+    region: str = "jezero"
+    size: float = 30
+    rocks: float = 0.07
+    relief: float = 1.0
+    sand: float = 0.35
+    hazards: float = 0.5
+    rock_min: float = 0.2
+    rock_max: float = 3.0
+    angular: float = 0.7
+    burial: float = 0.35
+    clustering: float = 0.6
+    craters: float = 1.0
+    crater_wear: float = 0.75
+    wind: float = 60
+    ripple_length: float = 2.6
+    ripple_height: float = 0.06
+    soft: float = 0.3
+    bedrock: float = 0.3
+    slab_size: float = 1.3
+    ledge: float = 1.5
+    scale: float = 5
+    res: float = 0.02
+    step_limit: float = 0.06
+    slope_limit: float = 20
+    rover_width: float = 0.30
+    rover_length: float = 0.40
+    wheel: float = 0.112
+    distance: float = 0.7
+    detour_min: float = 1.05
+    detour_max: float = 2.5
+
+    def __post_init__(self):
+        if self.region not in REGIONS:
+            raise ValueError(f"region must be one of {', '.join(REGIONS)}, not {self.region!r}")
+        for key, f in FIELDS.items():
+            value = getattr(self, key)
+            if not f.lo <= value <= f.hi:
+                raise ValueError(f"{key} must be between {f.lo} and {f.hi}, not {value}")
+        if self.rock_min >= self.rock_max:
+            raise ValueError("rock_min must be smaller than rock_max")
+        if self.detour_min >= self.detour_max:
+            raise ValueError("detour_min must be smaller than detour_max")
+
+    @classmethod
+    def preset(cls, name="mixed", **changes):
+        return replace(cls(**PRESETS[name]["values"]), **changes)
+
+    @classmethod
+    def from_dict(cls, values):
+        known = {f.name for f in fields(cls)}
+        unknown = set(values) - known
+        if unknown:
+            raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
+        return cls(**values)
+
+    def as_dict(self):
+        return asdict(self)
+
+
+PRESETS = {
+    "mixed": dict(de="Gemischt", en="Mixed", values={}),
+    "plain": dict(de="Ebene", en="Plain", values=dict(rocks=0.05, relief=0.8, sand=0.45, hazards=0.25, bedrock=0.1, ledge=0.8)),
+    "slabs": dict(de="Felsplatten", en="Rock slabs", values=dict(rocks=0.06, sand=0.2, hazards=0.6, bedrock=0.65, ledge=1.8)),
+    "dunes": dict(de="Dünenfeld", en="Dune field", values=dict(rocks=0.03, sand=0.75, hazards=0.5, bedrock=0.15, ripple_length=6.0, ripple_height=0.08, soft=0.5, craters=0.4)),
+    "crater": dict(de="Kraterrand", en="Crater rim", values=dict(rocks=0.10, relief=1.3, sand=0.3, hazards=0.6, craters=3.5, crater_wear=0.45)),
+    "boulders": dict(de="Blockfeld", en="Boulder field", values=dict(rocks=0.18, sand=0.2, hazards=0.4, rock_max=4.0, clustering=0.8)),
+}
+
+assert all(f.source == ASSUMPTION or f.source in SOURCES for f in FIELDS.values())
