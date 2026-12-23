@@ -14,16 +14,17 @@ from .params import FIELDS, PRESETS, REGIONS, Settings
 def add_settings(p):
     p.add_argument("--preset", choices=PRESETS, default="mixed")
     p.add_argument("--region", choices=REGIONS, help="real terrain that sets the roughness")
-    p.add_argument("--place", metavar="MODEL,LON,LAT", help="real place from a HiRISE model instead of a generated shape")
+    p.add_argument("--place", metavar="MODEL,LON,LAT", help="real place from a HiRISE model, or global,LON,LAT for any place with only the slope measured")
     for key, f in FIELDS.items():
         p.add_argument("--" + key.replace("_", "-"), type=float, metavar=f.unit or "N", help=f"{f.en}: {f.help_en} ({f.lo:g} to {f.hi:g})")
+    p.add_argument("--task", action="store_true", default=None, help="add start, goal and a safe path, terrains without one are rejected")
     p.add_argument("--world-name", default="mars", help="name of the Gazebo world")
     p.add_argument("--obj", action="store_true", help="also write the ground as OBJ text mesh (slow)")
     p.add_argument("--mars-gravity", action="store_true", help="3.72 instead of 9.81 m/s2")
 
 
 def settings_from(a, seed):
-    changes = {k: v for k in (*FIELDS, "region", "place") if (v := getattr(a, k)) is not None}
+    changes = {k: v for k in (*FIELDS, "region", "place", "task") if (v := getattr(a, k)) is not None}
     return Settings.preset(a.preset, seed=seed, **changes)
 
 
@@ -33,7 +34,7 @@ def make_one(job):
     t = terrain.generate(s)
     r = export.export(t, folder, world, gravity, light=light, obj=obj)
     task = r["task"] or {}
-    return dict(seed=s.seed, folder=Path(folder).name, task_ok=t.info["task_ok"], rejected=len(t.info["rejected"]), impassable=r["result"]["impassable"],
+    return dict(seed=s.seed, folder=Path(folder).name, task_ok=t.info.get("task_ok"), rejected=len(t.info.get("rejected", [])), impassable=r["result"]["impassable"],
                 risky=r["result"]["risky"], safe_path_m=task.get("safe_path_m"), straight_line_m=task.get("straight_line_m"), rocks=t.info["rocks"])
 
 
@@ -76,9 +77,9 @@ def main(argv=None):
     start = time.time()
     if a.command == "generate":
         r = make_one((settings_from(a, a.seed), a.out, a.world_name, gravity, False, a.obj))
-        print(f"{a.out}: {100 * r['impassable']:.1f} % impassable, safe path {r['safe_path_m']} m for {r['straight_line_m']} m straight, "
-              f"{r['rejected']} rejected, {time.time() - start:.1f} s")
-        if not r["task_ok"]:
+        path = f"safe path {r['safe_path_m']} m for {r['straight_line_m']} m straight, {r['rejected']} rejected, " if a.task else ""
+        print(f"{a.out}: {100 * r['impassable']:.1f} % impassable, {path}{time.time() - start:.1f} s")
+        if a.task and not r["task_ok"]:
             print("warning: no start and goal with a safe path and a blocked straight line found", file=sys.stderr)
         return 0
     jobs = [(settings_from(a, seed), a.out / f"terrain_{seed:05d}", a.world_name, gravity, True, a.obj) for seed in range(a.seed, a.seed + a.count)]

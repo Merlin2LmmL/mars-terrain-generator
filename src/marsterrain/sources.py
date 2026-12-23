@@ -12,6 +12,7 @@ SOURCES = {
     "lapotre2018": "Lapotre, M. G. A. et al. (2018). Morphologic diversity of Martian ripples. Geophysical Research Letters 45.",
     "silvestro2020": "Silvestro, S. et al. (2020). Megaripple migration on Mars. Journal of Geophysical Research: Planets 125.",
     "hirise": "NASA / USGS Released HiRISE Digital Terrain Models. https://doi.org/10.5066/P9VQTS7V (CC0)",
+    "mola_hrsc": "Fergason, R. L., Hare, T. M. & Laura, J. (2018). HRSC and MOLA Blended Digital Elevation Model at 200m v2. Astrogeology PDS Annex, U.S. Geological Survey. https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m",
     "navcam": "Mars 2020 Navcam terrain mesh products, NASA PDS Imaging Node, urn:nasa:pds:mars2020_navcam_ops_mesh",
     "places": "Mars 2020 rover localizations (PLACES), NASA PDS Geosciences Node, urn:nasa:pds:mars2020_rover_places",
     "nasa_wheels": "NASA, Perseverance rover components: wheels, 52.5 cm diameter. https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/",

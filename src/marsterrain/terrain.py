@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-from . import __version__, hazards, landforms, relief, rocks
+from . import __version__, hazards, landforms, mola, relief, rocks
 from .hazards import BEDROCK, REGOLITH, ROCK, SAND
 from .params import Settings
 
@@ -37,10 +37,13 @@ def stream(seed, attempt, name):
     return np.random.default_rng([seed, attempt, zlib.crc32(name.encode())])
 
 
-def generated_base(s, rng, full, dx, coarse):
+def generated_base(s, rng, full, dx, coarse, slope=None):
+    """slope: measured gradient (east, north), drawn like the rest if missing."""
     freq, psd = relief.draw_spectrum(s.region, rng("spectrum"))
+    if slope is not None:
+        psd = psd * relief.level_for_slope(s.region, psd, np.hypot(*slope), rng("level"))
     base = relief.synth_field(freq, psd * max(s.relief, 1e-6)**2, full, dx / coarse, rng("relief"), coarse)
-    tilt = s.relief * relief.draw_tilt(s.region, psd, rng("tilt"))
+    tilt = s.relief * relief.draw_tilt(s.region, psd, rng("tilt")) if slope is None else slope
     along = np.arange(base.shape[0]) * dx
     return base + along[None, :] * tilt[0] + along[:, None] * tilt[1]
 
@@ -56,7 +59,10 @@ def build(s, attempt=0, coarse=1):
     extent = s.size * s.scale
 
     gaps = None
-    if s.place:
+    if s.estimated:
+        elevation, slope = mola.place(*s.location()[1:])
+        base = generated_base(s, rng, full, dx, coarse, slope)
+    elif s.place:
         base, gaps = relief.real_base(s, full, dx / coarse, coarse, rng("relief"))
         s = replace(s, relief=1, craters=0, big_crater=0, ledge=0)
     else:
@@ -93,7 +99,7 @@ def build(s, attempt=0, coarse=1):
         patch = gaussian_filter(depth, 1.5 / dx) / 0.15 + relief.smooth_noise(n, dx, 14.0, rng("soft sand"), 3)
         soft = sandy & (patch > np.quantile(patch[sandy], 1 - share))
 
-    if s.place:         # the small shapes above must not move the measured ones
+    if gaps is not None:        # the small shapes above must not move the measured ones
         ground = ground - gaussian_filter(ground - measured, relief.SMOOTH / dx, mode="nearest")
         gy, gx = np.gradient(gaussian_filter(measured, 1.0 / dx), dx)
         step = np.clip((np.degrees(np.arctan(np.hypot(gx, gy))) - 18) / 12, 0, 1)       # rocks gather below steep slopes
@@ -139,15 +145,19 @@ def build(s, attempt=0, coarse=1):
     t = Terrain(asked, res, ((z - low) / s.scale).astype(np.float32), ((ground - low) / s.scale).astype(np.float32),
                 material, soft, origin, large)
     t.found = hazards.assess(t.z, t.res, s, material, soft)
-    if coarse == 1:
+    if s.task and coarse == 1:
         t.task = hazards.plan_task(t.found, t.res, s, rng("task"))
-    where = {}
+    where, source = {}, "generated"
     if s.place:
         product, lon, lat = s.location()
-        where = dict(place=f"{product}, {lon:.4f} E {lat:.4f} N", model=product, lon=lon, lat=lat, extra_sources=["hirise"])
-    t.info = dict(version=__version__, source="real place" if s.place else "generated", region=s.region, attempt=attempt, **where,
+        where = dict(place=f"{product}, {lon:.4f} E {lat:.4f} N", model=product, lon=lon, lat=lat, extra_sources=["mola_hrsc" if s.estimated else "hirise"])
+        source = "real place"
+    if s.estimated:
+        where |= dict(elevation_m=round(elevation), slope_deg=round(float(np.degrees(np.arctan(np.hypot(*slope)))), 2))
+        source = "estimated from global data"
+    t.info = dict(version=__version__, source=source, region=s.region, attempt=attempt, **where,
                   craters=len(table), rocks=len(bodies), separate_rocks=len(large), rock_share_k=round(float(k), 4),
-                  cliff_share=round(float(cliff.mean()), 4), relief_m=round(float(np.ptp(t.z)), 3), real_range={} if s.place else relief.compare(t, s.region))
+                  cliff_share=round(float(cliff.mean()), 4), relief_m=round(float(np.ptp(t.z)), 3), real_range={} if gaps is not None else relief.compare(t, s.region))
     return t
 
 
@@ -168,7 +178,9 @@ def _drift(ground, dx, x, y, d, wind):
 
 
 def generate(s, attempts=12):
-    """Builds terrains until one offers a safe path with a blocked straight line. Rejections are recorded."""
+    """With a task: builds terrains until one offers a safe path with a blocked straight line. Rejections are recorded."""
+    if not s.task:
+        return build(s)
     rejected = []
     for attempt in range(attempts):
         t = build(s, attempt)

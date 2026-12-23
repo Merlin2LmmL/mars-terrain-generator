@@ -43,6 +43,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(self.app.model_picture(product), "image/png") if part else self.reply(self.app.model(product))
             except (ValueError, OSError) as e:
                 return self.reply(dict(error=str(e)), code=400)
+        if path.startswith(("api/detail/", "api/global/")):
+            _, kind, rest = path.split("/", 2)
+            try:
+                if kind == "global":
+                    return self.reply(self.app.global_place(*map(float, rest.split(","))))
+                product, *box = rest.removesuffix(".png").split(",")
+                return self.reply(self.app.detail(product, *map(float, box)), "image/png")
+            except (ValueError, TypeError, OSError) as e:
+                return self.reply(dict(error=str(e)), code=400)
         if path.startswith("api/terrain/"):
             _, _, key, part = path.split("/")
             if key not in self.app.terrains:

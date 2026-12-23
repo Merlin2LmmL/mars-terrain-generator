@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import map_coordinates
+from scipy.ndimage import distance_transform_edt, map_coordinates
 
 from . import look
 from .hazards import KINDS, SAFE
@@ -178,6 +178,16 @@ def free_way(t, yaw, far=5, wide=1.3):
     return far if free.all() else float(along[np.argmin(free), 0])
 
 
+def spawn(t):
+    """Safe spot for a rover next to the centre."""
+    s, n = t.settings, len(t.z)
+    room = distance_transform_edt(np.pad(t.found.classes == SAFE, 1))[1:-1, 1:-1] * t.res
+    i, j = np.indices((n, n)) - n // 2
+    free = room > 0.6 * np.hypot(s.rover_length, s.rover_width)
+    i, j = divmod(int(np.where(free, np.hypot(i, j), n + n * (room.max() - room)).argmin()), n)
+    return dict(x=round(j * t.res - t.size / 2, 3), y=round(i * t.res - t.size / 2, 3), z=round(float(t.z[i, j]), 3), yaw=0.0)
+
+
 def task_dict(t):
     if t.task is None:
         return None
@@ -210,7 +220,7 @@ def report(t):
     """Everything needed to repeat and to cite this terrain."""
     used = {f.source for f in FIELDS.values() if f.source != ASSUMPTION} | {"golombek2003", "ruesch2019", "warner2020", "hirise"}
     used |= set(t.info.get("extra_sources", []))
-    return dict(info=t.info, settings=t.settings.as_dict(), result=summary(t), task=task_dict(t),
+    return dict(info=t.info, settings=t.settings.as_dict(), result=summary(t), spawn=spawn(t), task=task_dict(t),
                 assumptions=[k for k, f in FIELDS.items() if f.source == ASSUMPTION],
                 sources={k: SOURCES[k] for k in sorted(used)})
 

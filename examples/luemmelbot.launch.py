@@ -88,9 +88,13 @@ def for_mars(setup, share, cameras):
     return changed
 
 
+def start_pose(report):
+    return (report['task'] or {}).get('start') or report.get('spawn') or dict(x=0.0, y=0.0, z=0.5, yaw=0.0)
+
+
 def generate_launch_description():
     folder = chosen_terrain()
-    start = (json.loads((folder / 'report.json').read_text())['task'] or {}).get('start', dict(x=0.0, y=0.0, z=0.5, yaw=0.0))
+    start = start_pose(json.loads((folder / 'report.json').read_text()))
     # the simulation package expects this world name
     world = folder / 'world_luemmelbot.sdf'
     world.write_text(re.sub(r'<world name="[^"]*">', '<world name="dbg_world">', (folder / 'world.sdf').read_text()))

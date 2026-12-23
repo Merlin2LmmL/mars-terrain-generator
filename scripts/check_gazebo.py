@@ -17,7 +17,7 @@ folder = Path(sys.argv[1]).resolve()
 truth, report = np.load(folder / "truth.npz"), json.loads((folder / "report.json").read_text())
 z, res, half = truth["height"].astype(float), float(truth["res"]), report["settings"]["size"] / 2
 height = lambda x, y: map_coordinates(z, [(np.asarray(y) + half) / res, (np.asarray(x) + half) / res], order=1, mode="nearest")
-start = (report["task"] or {}).get("start", dict(x=0.0, y=0.0))
+start = (report["task"] or {}).get("start") or report["spawn"]
 eye = np.array([start["x"], start["y"], float(height([start["x"]], [start["y"]])[0]) + 0.5])
 rng = np.random.default_rng(0)
 spots = rng.uniform(-0.8 * half, 0.8 * half, (8, 2))

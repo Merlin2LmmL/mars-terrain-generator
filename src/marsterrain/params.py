@@ -69,8 +69,9 @@ FROM_DATA = ("relief", "craters", "big_crater", "crater_wear", "ledge")     # co
 @dataclass(frozen=True)
 class Settings:
     seed: int = 1
-    place: str = ""             # real place: "<HiRISE model>,<longitude>,<latitude>", empty for a generated one
+    place: str = ""             # real place: "<HiRISE model or global>,<longitude>,<latitude>", empty for a generated one
     region: str = "jezero"
+    task: bool = False          # start, goal and a safe path between them
     size: float = 30
     rocks: float = 0.07
     relief: float = 1.0
@@ -105,6 +106,8 @@ class Settings:
     def __post_init__(self):
         if self.region not in REGIONS:
             raise ValueError(f"region must be one of {', '.join(REGIONS)}, not {self.region!r}")
+        if not isinstance(self.task, bool):
+            raise ValueError("task must be true or false")
         if self.place:
             self.location()
         for key, f in FIELDS.items():
@@ -129,12 +132,17 @@ class Settings:
         return cls(**values)
 
     def location(self):
-        """HiRISE model, longitude and latitude of the real place."""
+        """HiRISE model or "global", longitude and latitude of the real place."""
         try:
             product, lon, lat = self.place.split(",")
             return product, float(lon), float(lat)
         except ValueError:
             raise ValueError("place must look like DTEEC_002387_1985_003798_1985_A01,77.45,18.44") from None
+
+    @property
+    def estimated(self):
+        """Only the global elevation model is used, so just the slope is measured."""
+        return self.place.startswith("global,")
 
     def as_dict(self):
         return asdict(self)

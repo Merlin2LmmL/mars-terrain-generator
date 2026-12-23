@@ -17,7 +17,7 @@ LAGS = [4, 8, 16, 32, 64]
 
 def measure(job):
     region, preset, seed = job
-    t = terrain.generate(Settings.preset(preset, seed=seed, region=region, size=52, res=0.04))
+    t = terrain.generate(Settings.preset(preset, seed=seed, region=region, size=52, res=0.04, task=True))
     k = 5       # 0.2 m to 1 m on Mars
     n = 256 * k
     z = t.z[:n, :n].astype(float).reshape(256, k, 256, k).mean((1, 3)) * t.settings.scale

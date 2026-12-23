@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import export, hirise, look, terrain
+from . import export, hirise, look, mola, terrain
 from .params import FIELDS, FROM_DATA, GROUPS, PRESETS, REGIONS, Settings
 from .sources import SOURCES
 
@@ -58,7 +58,7 @@ class App:
             self.terrains[key] = t
             while len(self.terrains) > KEEP:
                 self.terrains.popitem(last=False)
-        return dict(id=key, preview=preview, info=t.info, result=export.summary(t), task=export.task_dict(t), size=t.size)
+        return dict(id=key, preview=preview, info=t.info, result=export.summary(t), spawn=export.spawn(t), task=export.task_dict(t), size=t.size)
 
     def model(self, product):
         """Outline of a HiRISE model for the map. The picture is fetched separately."""
@@ -69,6 +69,13 @@ class App:
         if getattr(self, "overview", (None,))[0] != product:
             self.model(product)
         return png(self.overview[1][::-1])
+
+    def detail(self, product, west, south, east, north, side):
+        return png(hirise.detail(product, west, south, east, north, min(int(side), 1000))[::-1])
+
+    def global_place(self, lon, lat):
+        elevation, slope = mola.place(lon, lat)
+        return dict(elevation=elevation, slope=float(np.degrees(np.arctan(np.hypot(*slope)))))
 
     def random_place(self, size_m):
         product, lon, lat = hirise.random_place(min(float(size_m), 600), np.random.default_rng())

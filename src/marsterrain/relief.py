@@ -48,6 +48,13 @@ def draw_tilt(region, psd, rng):
     return windows[rng.choice(near)]["tilt"] * np.array([np.cos(a), np.sin(a)])
 
 
+def level_for_slope(region, psd, slope, rng):
+    """Factor that makes a spectrum as rough as a real window with about the given slope."""
+    windows = [w for w in reference(region)["windows"] if not w["held_out"]]
+    near = np.argsort(np.abs(np.log([w["tilt"] for w in windows]) - np.log(max(slope, 1e-3))))[:len(windows) // 8]
+    return np.exp(np.mean(np.log(windows[rng.choice(near)]["psd"][:len(psd)])) - np.mean(np.log(psd)))
+
+
 def domain(length, n, res):
     """Cells per side of a periodic domain of at least the given length. n x res fits in, and it splits evenly for coarse previews."""
     return 12 * fft.next_fast_len(int(np.ceil(max(length / res, n) / 12)))

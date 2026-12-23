@@ -62,13 +62,21 @@ def test_export(tmp_path):
     assert "10.1016/j.pss.2021.105301" in (tmp_path / "report.md").read_text()
 
 
-def test_start_looks_where_the_way_is_free():
+def test_task_only_on_request():
     t = terrain.generate(Settings(seed=1, **SMALL))
+    assert t.task is None and export.task_dict(t) is None and "task_ok" not in t.info
+    p = export.spawn(t)
+    i, j = (int(round((p[k] + t.size / 2) / t.res)) for k in "yx")
+    assert (t.found.classes[i - 5:i + 6, j - 5:j + 6] == 0).all()
+
+
+def test_start_looks_where_the_way_is_free():
+    t = terrain.generate(Settings(seed=1, task=True, **SMALL))
     yaw = export.task_dict(t)["start"]["yaw"]
     ways = [export.free_way(t, w) for w in np.radians(np.arange(0, 360, 30))]
     assert export.free_way(t, yaw) >= 0.9 * max(ways) > t.settings.rover_length
 
 
 def test_batch(tmp_path):
-    assert cli.main(["batch", "--count", "2", "--size", "8", "--res", "0.05", "--out", str(tmp_path), "--jobs", "2"]) == 0
+    assert cli.main(["batch", "--count", "2", "--size", "8", "--res", "0.05", "--task", "--out", str(tmp_path), "--jobs", "2"]) == 0
     assert len((tmp_path / "index.csv").read_text().splitlines()) == 3

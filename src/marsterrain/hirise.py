@@ -110,6 +110,30 @@ def random_place(size_m, rng, tries=40):
     raise ValueError("no place found, please try again")
 
 
+def shade(z, dx, dy):
+    """Relief lit from the northwest as RGBA, first row north, gaps transparent."""
+    gy, gx = np.gradient(z, dy, dx)
+    light = (0.5 * -gx + 0.5 * gy + 0.71) / np.sqrt(1 + gx**2 + gy**2)
+    seen = np.isfinite(light)
+    lo, hi = np.percentile(light[seen], [1, 99]) if seen.any() else (0, 1)
+    grey = np.clip((np.nan_to_num(light) - lo) / (hi - lo + 1e-9), 0, 1)
+    out = np.empty((*z.shape, 4), np.uint8)
+    out[..., :3] = grey[..., None] * [255, 226, 190]
+    out[..., 3] = 255 * seen
+    return out
+
+
+def detail(product, west, south, east, north, side):
+    """Shaded picture of a part of a model, about side pixels wide."""
+    ds, m = open_model(product), np.radians(RADIUS)
+    across = [ds.res * ds.width / t[256][0] for t in ds.levels]
+    fine = [i for i, c in enumerate(across) if c <= 1.4 * (east - west) * m / side]
+    level = fine[-1] if fine else 0
+    cell = across[level]
+    z = ds.read(round((west * m - ds.left) / cell), round((ds.top - north * m) / cell), max(2, round((east - west) * m / cell)), max(2, round((north - south) * m / cell)), level)
+    return shade(z, cell * np.cos(np.radians((south + north) / 2)), cell)
+
+
 def overview(product, side=600):
     """Shaded picture of a whole model (RGBA, first row north) and its bounds in degrees."""
     ds = open_model(product)
@@ -117,13 +141,6 @@ def overview(product, side=600):
     w, h = ds.levels[level][256][0], ds.levels[level][257][0]
     z = ds.read(0, 0, w, h, level)
     cell = ds.res * ds.width / w
-    gy, gx = np.gradient(z, cell)
-    light = (0.5 * -gx + 0.5 * gy + 0.71) / np.sqrt(1 + gx**2 + gy**2)
-    seen = np.isfinite(light)
-    lo, hi = np.percentile(light[seen], [1, 99])
-    grey = np.clip((np.nan_to_num(light) - lo) / (hi - lo), 0, 1)
-    out = np.empty((h, w, 4), np.uint8)
-    out[..., :3] = grey[..., None] * [255, 226, 190]
-    out[..., 3] = 255 * seen
+    out = shade(z, cell, cell)
     deg = np.degrees(1 / RADIUS)
     return out, [ds.left * deg, (ds.top - ds.height * ds.res) * deg, (ds.left + ds.width * ds.res) * deg, ds.top * deg]
