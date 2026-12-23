@@ -1,14 +1,18 @@
-// The rover as a rigid body on six sprung wheels. Values are those of the Gazebo model (metres, kilograms, x forward, y left, z up).
+// The rover as a rigid body on six sprung wheels (metres, kilograms, x forward, y left, z up). Masses, sizes and the pose at rest
+// are those of the Gazebo model. The spring rate is that of the real dampers: two per wheel, 80 g/mm, lever ratio 0.29.
+// Damping, motor torque and friction are assumptions.
 // Nothing is forbidden here: whether a rock stops, tilts or tips the rover follows from the forces.
 const ROVER = {
   mass: 5.6, body: 3.35, wheelMass: 0.374, inertia: [0.026, 0.05, 0.09], centre: [0.0074, 0, 0.0473],
   radius: 0.056, track: 0.1194, axles: [0.137, 0, -0.137],
-  spring: 128.7, free: -0.0655, damping: 5.9, droop: -0.0377, bump: 0.0104, torque: 0.4,
+  spring: 132, free: -0.0647, damping: 15, droop: -0.0377, bump: 0.0104, torque: 0.4, width: 0.042,
 }
 const createRover = (ground, half) => {
-  const STEP = 1 / 480, G = 9.81, TYRE = 6000, TYRE_DAMPING = 60, SPIN = 0.005, STOP = 6000
+  const STEP = 1 / 480, G = 9.81, TYRE = 700, TYRE_DAMPING = 5, SPIN = 0.005, STOP = 6000
   const { radius: R } = ROVER
   const wheels = ROVER.axles.flatMap(x => [1, -1].map(side => ({ x, side, y: side * ROVER.track, q: -0.023, u: 0, spin: 0, angle: 0, touching: 0, soft: false })))
+  // points around a tyre: cosine, sine, distance from its middle plane
+  const tread = [-0.38, 0, 0.38].flatMap(k => Array.from({ length: 60 }, (_, i) => [Math.cos(i * Math.PI / 30), Math.sin(i * Math.PI / 30), k * ROVER.width]))
   // belly, deck, camera arm and LiDAR cage
   const shell = [0.15, 0.075, 0, -0.075, -0.15].flatMap(x => [[x, 0.041, -0.038], [x, -0.041, -0.038], [x, 0, -0.038]])
     .concat([0.15, -0.15].flatMap(x => [[x, 0.041, 0.083], [x, -0.041, 0.083]]), [0.08, -0.158].flatMap(x => [[x, 0.04, 0.145], [x, -0.04, 0.145]]),
@@ -20,43 +24,18 @@ const createRover = (ground, half) => {
   const out = ([x, y, z], m = s.m) => [x * m[0] + y * m[3] + z * m[6], x * m[1] + y * m[4] + z * m[7], x * m[2] + y * m[5] + z * m[8]]
   const world = b => { const a = out(b); add(a, s.p); return a }
 
-  // Closest point of a triangle to c (Ericson, Real-Time Collision Detection)
-  function closest(c, A, B, C) {
-    const ab = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], ac = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], ap = [c[0] - A[0], c[1] - A[1], c[2] - A[2]]
-    const d1 = dot(ab, ap), d2 = dot(ac, ap)
-    if (d1 <= 0 && d2 <= 0) return A
-    const bp = [c[0] - B[0], c[1] - B[1], c[2] - B[2]], d3 = dot(ab, bp), d4 = dot(ac, bp)
-    if (d3 >= 0 && d4 <= d3) return B
-    const at = (P, d, k) => [P[0] + k * d[0], P[1] + k * d[1], P[2] + k * d[2]], vc = d1 * d4 - d3 * d2
-    if (vc <= 0 && d1 >= 0 && d3 <= 0) return at(A, ab, d1 / (d1 - d3))
-    const cp = [c[0] - C[0], c[1] - C[1], c[2] - C[2]], d5 = dot(ab, cp), d6 = dot(ac, cp)
-    if (d6 >= 0 && d5 <= d6) return C
-    const vb = d5 * d2 - d1 * d6
-    if (vb <= 0 && d2 >= 0 && d6 <= 0) return at(A, ac, d2 / (d2 - d6))
-    const va = d3 * d6 - d5 * d4
-    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const k = (d4 - d3) / (d4 - d3 + d5 - d6); return [B[0] + k * (C[0] - B[0]), B[1] + k * (C[1] - B[1]), B[2] + k * (C[2] - B[2])] }
-    const sum = va + vb + vc, v = vb / sum, w = vc / sum
-    return [A[0] + v * ab[0] + w * ac[0], A[1] + v * ab[1] + w * ac[1], A[2] + v * ab[2] + w * ac[2]]
-  }
-
-  // Where a wheel touches: up to three points whose directions differ, for example the ground and the rock in front
-  function contacts(c) {
-    const { step, node, height } = ground, found = []
-    const deep = height(c[0], c[1]) - c[2]
-    if (deep > 0) return [{ at: [c[0], c[1], c[2] + deep], n: slope(c[0], c[1]), depth: deep + R }]
-    const lo = i => Math.floor((i - R + half) / step), hi = i => Math.floor((i + R + half) / step)
-    for (let i = lo(c[1]); i <= hi(c[1]); i++) for (let j = lo(c[0]); j <= hi(c[0]); j++) {
-      const x = j * step - half, y = i * step - half
-      const P = [x, y, node(i, j)], Q = [x + step, y, node(i, j + 1)], S = [x, y + step, node(i + 1, j)], T = [x + step, y + step, node(i + 1, j + 1)]
-      if (Math.max(P[2], Q[2], S[2], T[2]) < c[2] - R) continue
-      for (const [A, B, C] of [[P, Q, S], [Q, T, S]]) {
-        const at = closest(c, A, B, C), d = [c[0] - at[0], c[1] - at[1], c[2] - at[2]], far = Math.hypot(...d)
-        if (far < R && far > 1e-9) found.push({ at, n: [d[0] / far, d[1] / far, d[2] / far], depth: R - far })
-      }
+  // Where the tyre reaches into the ground. The force points to the axle, on ground that rises sideways also sideways.
+  function contacts(c, X, Y, Z) {
+    const found = []
+    for (let i = 0; i < tread.length; i++) {
+      const a = R * tread[i][0], b = R * tread[i][1], k = tread[i][2]
+      const x = c[0] + a * X[0] + b * Z[0] + k * Y[0], y = c[1] + a * X[1] + b * Z[1] + k * Y[1], z = c[2] + a * X[2] + b * Z[2] + k * Y[2]
+      const over = ground.height(x, y) - z
+      if (over <= 0) continue
+      const n = slope(x, y), side = dot(n, Y), up = -Math.sqrt(Math.max(0, 1 - side * side)) / R
+      found.push({ at: [x, y, z], n: [0, 1, 2].map(i => up * (a * X[i] + b * Z[i]) + side * Y[i]), depth: Math.min(over * n[2], 0.4 * R) })
     }
-    const kept = []
-    for (const f of found.sort((a, b) => b.depth - a.depth)) if (kept.length < 3 && kept.every(k => dot(k.n, f.n) < 0.92)) kept.push(f)
-    return kept
+    return found
   }
   function slope(x, y) {
     const e = ground.step, n = [ground.height(x - e, y) - ground.height(x + e, y), ground.height(x, y - e) - ground.height(x, y + e), 2 * e], k = Math.hypot(...n)
@@ -74,7 +53,7 @@ const createRover = (ground, half) => {
     const X = s.m.slice(0, 3), Y = s.m.slice(3, 6), Z = s.m.slice(6, 9), force = [0, 0, 0], moment = [0, 0, 0], centre = world(ROVER.centre)
     const push = (f, at) => { add(force, f); add(moment, cross([at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]], f)) }
     const speed = at => { const v = cross(s.w, [at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]]); add(v, s.v); return v }
-    s.go += Math.max(-2.2 * STEP, Math.min(2.2 * STEP, drive - s.go))
+    s.go += Math.max(-1.6 * STEP, Math.min(1.6 * STEP, drive - s.go))
     s.turn += Math.max(-10 * STEP, Math.min(10 * STEP, turn - s.turn))
     const steer = s.turn || Math.abs(s.go) > 0.02 ? 1.3 * s.turn + 1.5 * (s.turn - dot(s.w, Z)) : 0     // six wheels scrub sideways, so the gyro helps like on the real one
     // less power when the nose rises, otherwise it flips over backwards at every wall
@@ -89,10 +68,10 @@ const createRover = (ground, half) => {
       let brake = 0
       w.touching = 0
       w.soft = ground.soft(c[0], c[1])
-      for (const { at, n, depth } of contacts(c)) {
-        const arm = [at[0] - c[0], at[1] - c[1], at[2] - c[2]], load = TYRE * depth - TYRE_DAMPING * dot(v, n)
+      for (const { at, n, depth } of contacts(c, X, Y, Z)) {
+        const arm = [at[0] - c[0], at[1] - c[1], at[2] - c[2]], load = TYRE * depth * Math.min(3, 1 - TYRE_DAMPING * dot(v, n))
         if (load <= 0) continue
-        const rub = cross(Y, arm).map((a, i) => a * w.spin + v[i]), f = friction(rub, n, load, w.soft ? 0.35 : 0.9, 200)
+        const rub = cross(Y, arm).map((a, i) => a * w.spin + v[i]), f = friction(rub, n, load, w.soft ? 0.35 : 0.9, 30)
         add(f, n, load)
         add(sum, f)
         const twist = cross(arm, f), about = dot(twist, Y)
