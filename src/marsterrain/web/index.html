@@ -9,54 +9,54 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<aside>
-  <header>
-    <h1>Mars Terrain Generator</h1>
+<header id="top">
+  <h1>Mars Terrain Generator</h1>
+  <nav>
+    <a href="https://github.com/Merlin2LmmL/mars-terrain-generator/blob/main/docs/parameters.md" target="_blank" rel="noreferrer" data-t="parameters"></a>
     <a href="https://github.com/Merlin2LmmL/mars-terrain-generator" target="_blank" rel="noreferrer">GitHub</a>
-    <button id="lang" class="quiet"></button>
-  </header>
+    <button id="lang" class="plain"></button>
+  </nav>
+</header>
+<aside>
   <div id="controls">
-    <div id="source"><button data-source="made" class="on" data-t="made"></button><button data-source="real" data-t="realplace"></button></div>
+    <div id="source" class="switch"><button data-source="made" data-t="made"></button><button data-source="real" data-t="realplace"></button></div>
     <div id="where" hidden>
       <p id="placeName"></p>
-      <button id="openMap" data-t="onmap"></button><button id="randomPlace" class="quiet" data-t="random"></button>
+      <button id="openMap" data-t="onmap"></button><button id="randomPlace" data-t="random"></button>
     </div>
     <label class="pick"><span data-t="preset"></span><select id="preset"></select></label>
     <label class="pick" id="regionPick"><span data-t="region"></span><select id="region"></select></label>
+    <label class="pick"><span>Seed</span><input id="seed" type="number" min="0" step="1"><button id="dice">⟳</button></label>
     <div id="main"></div>
     <details id="more"><summary data-t="more"></summary><div id="groups"></div></details>
   </div>
-  <footer>
-    <label class="seed"><span>Seed</span><input id="seed" type="number" min="0" step="1"><button id="dice" class="quiet" data-title="dice">⟳</button></label>
-    <button id="make" data-t="make"></button>
-  </footer>
+  <footer><button id="make" class="primary" data-t="make"></button></footer>
 </aside>
 <main>
-  <canvas id="view"></canvas>
-  <div id="tabs" role="tablist">
-    <button data-view="natural" data-t="natural" class="on"></button>
-    <button data-view="hazards" data-t="hazards"></button>
-  </div>
-  <div id="legend">
-    <div id="route" hidden><i class="start"></i><span data-t="start"></span><i class="goal"></i><span data-t="goal"></span><i class="line"></i><span data-t="route"></span></div>
-    <div id="classes" hidden><i class="safe"></i><span data-t="safe"></span><i class="risky"></i><span data-t="risky"></span><i class="bad"></i><span data-t="impassable"></span></div>
-  </div>
-  <div id="mapPanel" hidden>
-    <div id="map"></div>
-    <div id="mapBar">
-      <select id="jump"></select>
-      <span id="mapText" role="status"></span>
-      <button id="mapUse" data-t="useplace" disabled></button><button id="mapClose" class="quiet" data-t="close"></button>
+  <div id="tools">
+    <div id="tabs" class="switch">
+      <button data-view="natural" data-t="natural" aria-pressed="true"></button><button data-view="height" data-t="height" aria-pressed="false"></button><button data-view="hazards" data-t="hazards" aria-pressed="false"></button>
+    </div>
+    <div id="classes" hidden><i class="safe"></i><span data-t="safe"></span><i class="risky"></i><span data-t="risky"></span><i class="impassable"></i><span data-t="impassable"></span></div>
+    <div id="heights" hidden><span id="lowest"></span><i id="ramp"></i><span id="highest"></span><span id="gap"></span></div>
+    <div id="note" role="status"></div>
+    <div id="drive" hidden>
+      <label><span data-t="camera"></span><kbd>C</kbd><select id="driveCamera"><option value="chase" data-t="chase"></option><option value="front" data-t="front"></option><option value="free" data-t="free"></option></select></label>
+      <label><span data-t="lidar"></span><kbd>L</kbd><select id="driveLidar"><option value="inset" data-t="inset"></option><option value="points" data-t="points"></option><option value="terrain" data-t="terrain"></option></select></label>
+      <button id="driveUpright"><span data-t="upright"></span><kbd>R</kbd></button>
+      <button id="driveReset" data-t="again"></button>
+      <button id="driveStop"><span data-t="stop"></span><kbd>Esc</kbd></button>
     </div>
   </div>
-  <div id="note" role="status"></div>
-  <div id="drive" hidden>
-    <div id="driveFacts"></div>
-    <div id="driveNote" role="status"></div>
-    <div class="buttons"><button id="driveCamera" data-t="camera"></button><button id="driveLidar" data-t="lidar"></button><button id="driveReset" data-t="again"></button><button id="driveStop" data-t="stop"></button></div>
-    <p data-t="keys"></p>
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="readout">
+      <table id="driveFacts"></table>
+      <div id="driveNote" role="status"></div>
+      <div id="driveKeys"><span data-t="drivekeys"></span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span data-t="faster"></span><span><kbd data-t="shift"></kbd></span></div>
+    </div>
+    <div id="pad"><button data-key="w">↑</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div>
   </div>
-  <div id="pad"><button data-key="w">↑</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div>
   <section id="bar">
     <dl id="facts"></dl>
     <button id="driveStart" data-t="testdrive" disabled></button>
@@ -65,14 +65,24 @@
       <form id="options" hidden>
         <label><span data-t="world"></span><input id="world" value="mars" pattern="[A-Za-z0-9_]+"></label>
         <label class="check"><input id="gravity" type="checkbox"><span data-t="gravity"></span></label>
-        <button type="submit" data-t="write"></button>
+        <button type="submit" class="primary" data-t="write"></button>
       </form>
     </div>
   </section>
+  <div id="mapPanel" hidden>
+    <div id="map"></div>
+    <div id="mapBar">
+      <select id="jump"></select>
+      <span id="mapText" role="status"></span>
+      <button id="mapUse" class="primary" data-t="useplace" disabled></button><button id="mapClose" data-t="close"></button>
+    </div>
+  </div>
 </main>
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
 <script src="lib/leaflet.js"></script>
+<script src="physics.js"></script>
+<script src="rover.js"></script>
 <script src="app.js"></script>
 <script src="map.js"></script>
 <script src="drive.js"></script>

@@ -1,28 +1,22 @@
 const WORDS = {
-  de: { preset: 'Vorlage', region: 'Vorbild', more: 'Mehr Einstellungen', make: 'Erzeugen', natural: 'Natürlich', hazards: 'Gefahren', safe: 'sicher', risky: 'riskant',
-    impassable: 'unpassierbar', export: 'Exportieren', world: 'Weltname', gravity: 'Marsschwerkraft', write: 'Dateien schreiben', dice: 'Neuer Seed', other: 'English',
-    path: 'Sicherer Weg', direct: 'Luftlinie', rocks: 'Steine', relief: 'Höhenunterschied', real: 'Wie echtes Gelände', yes: 'ja', partly: (a, b) => `${a} von ${b} Größen`,
-    preview: 'Grobe Vorschau, Gefahren wirken größer. Genau wird es mit „Erzeugen“.', working: 'Wird berechnet …', nopath: 'Kein sicherer Weg gefunden. Weniger Gefahren oder größere Fläche wählen.',
-    saved: 'Gespeichert in ', writing: 'Dateien werden geschrieben …', assumption: 'Annahme, keine Messung.', source: 'Quelle', reset: 'Zurücksetzen', offline: 'Keine Verbindung zum Programm.', start: 'Start', goal: 'Ziel', route: 'sicherer Weg', testdrive: 'Testfahrt', made: 'Generiert', realplace: 'Echter Ort', onmap: 'Auf der Karte wählen', random: 'Zufällig', useplace: 'Diesen Ort nehmen', close: 'Schließen',
-    loadmodel: 'Höhenmodell wird geladen …', known: 'Bekannte Orte', pickarea: 'Orange Fläche anklicken: Dort gibt es echte Höhendaten.', east: 'O', searching: 'Suche einen Ort …',
-    nodata: 'Hier fehlen Höhendaten. Bitte einen anderen Punkt wählen.', measured: 'Große Form', frommars: 'gemessen', camera: 'Kamera', lidar: 'LiDAR', mapped: 'Kartiert', again: 'Neu starten', stop: 'Beenden',
-    keys: 'W A S D oder Pfeiltasten: fahren · C: Kamera · L: LiDAR-Punkte · R: neu · Esc: Ende', driven: 'Gefahren', tilt: 'Neigung', underground: 'Untergrund',
-    arrived: (a, b) => `Ziel erreicht: ${a} m gefahren, sicherer Weg ${b} m`, drive_slip: 'Weicher Sand, die Räder drehen durch', drive_high: 'Stufe zu hoch',
-    drive_deep: 'Kante zu tief', drive_edge: 'Rand des Geländes', drive_steep: 'Zu steil, der Rover rutscht', drive_tipped: 'Umgekippt',
-    pathhelp: 'Kürzester sicherer Weg, berechnet mit der ganzen Karte. Der Rover kennt ihn nicht, er dient zum Vergleich.',
-    loading: 'Rechenprogramm wird geladen, nur beim ersten Mal …', slow: 'Wird in deinem Browser berechnet, das dauert etwas …', packed: 'Heruntergeladen: ' },
-  en: { preset: 'Preset', region: 'Based on', more: 'More settings', make: 'Generate', natural: 'Natural', hazards: 'Hazards', safe: 'safe', risky: 'risky',
-    impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Write files', dice: 'New seed', other: 'Deutsch',
-    path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Like real terrain', yes: 'yes', partly: (a, b) => `${a} of ${b} scales`,
-    preview: 'Rough preview, hazards look larger. Press "Generate" for the exact terrain.', working: 'Computing …', nopath: 'No safe path found. Choose fewer hazards or a larger area.',
-    saved: 'Saved in ', writing: 'Writing files …', assumption: 'Assumption, not measured.', source: 'Source', reset: 'Reset', offline: 'No connection to the program.', start: 'start', goal: 'goal', route: 'safe path', testdrive: 'Test drive', made: 'Generated', realplace: 'Real place', onmap: 'Choose on the map', random: 'Random', useplace: 'Use this place', close: 'Close',
-    loadmodel: 'Loading elevation model …', known: 'Known places', pickarea: 'Click an orange area: it has real elevation data.', east: 'E', searching: 'Looking for a place …',
-    nodata: 'No elevation data here. Please choose another point.', measured: 'Large shape', frommars: 'measured', camera: 'Camera', lidar: 'LiDAR', mapped: 'Mapped', again: 'Restart', stop: 'Stop',
-    keys: 'W A S D or arrow keys: drive · C: camera · L: LiDAR points · R: restart · Esc: stop', driven: 'Driven', tilt: 'Tilt', underground: 'Ground',
-    arrived: (a, b) => `Goal reached: drove ${a} m, safe path ${b} m`, drive_slip: 'Soft sand, wheels are slipping', drive_high: 'Step too high',
-    drive_deep: 'Drop too deep', drive_edge: 'Edge of the terrain', drive_steep: 'Too steep, the rover slides', drive_tipped: 'Tipped over',
-    pathhelp: 'Shortest safe path, computed from the whole map. The rover does not know it, it is there for comparison.',
-    loading: 'Loading the generator, only the first time …', slow: 'Computing in your browser, this takes a while …', packed: 'Downloaded: ' },
+  de: { preset: 'Vorlage', region: 'Region', more: 'Weitere Parameter', make: 'Erzeugen', natural: 'Oberfläche', height: 'Höhe', hazards: 'Befahrbarkeit', safe: 'sicher', risky: 'riskant',
+    impassable: 'unpassierbar', export: 'Exportieren', world: 'Weltname', gravity: 'Marsschwerkraft', write: 'Speichern', dice: 'Neuer Seed', other: 'English', parameters: 'Parameter',
+    path: 'Sicherer Weg', direct: 'Luftlinie', rocks: 'Steine', relief: 'Höhenunterschied', real: 'Rauheit im HiRISE-Bereich', contours: 'Höhenlinien',
+    preview: 'Vorschau', working: 'Berechnung läuft', nopath: 'Kein sicherer Weg vorhanden', saved: 'Gespeichert: ', writing: 'Dateien werden geschrieben', reset: 'Zurücksetzen',
+    offline: 'Keine Verbindung zum Programm', start: 'Start', goal: 'Ziel', testdrive: 'Testfahrt', made: 'Generiert', realplace: 'Realer Ort', onmap: 'Karte öffnen', random: 'Zufälliger Ort',
+    useplace: 'Übernehmen', close: 'Schließen', loadmodel: 'Höhenmodell wird geladen', known: 'Bekannte Orte', pickarea: 'Bereich mit Höhenmodell auswählen', east: 'O', searching: 'Ort wird gesucht',
+    nodata: 'Keine Höhendaten an diesem Punkt', camera: 'Kamera', chase: 'Verfolger', front: 'Frontkamera', free: 'Frei', lidar: 'LiDAR', inset: 'Ausschnitt', points: 'Punktwolke', terrain: 'Aus',
+    mapped: 'Kartiert', upright: 'Aufrichten', again: 'Zum Start', stop: 'Beenden', speed: 'Tempo', driven: 'Strecke', tilt: 'Neigung', underground: 'Untergrund', softsand: 'weicher Sand', outside: 'außerhalb',
+    arrived: a => `Ziel erreicht nach ${a} m`, tipped: 'Umgekippt', drivekeys: 'Fahren', shift: 'Umschalt', faster: 'Schneller', packed: 'Heruntergeladen: ', loading: 'Generator wird geladen' },
+  en: { preset: 'Preset', region: 'Region', more: 'More parameters', make: 'Generate', natural: 'Surface', height: 'Elevation', hazards: 'Traversability', safe: 'safe', risky: 'risky',
+    impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Save', dice: 'New seed', other: 'Deutsch', parameters: 'Parameters',
+    path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Roughness in HiRISE range', contours: 'Contours',
+    preview: 'Preview', working: 'Computing', nopath: 'No safe path', saved: 'Saved: ', writing: 'Writing files', reset: 'Reset',
+    offline: 'No connection to the program', start: 'Start', goal: 'Goal', testdrive: 'Test drive', made: 'Generated', realplace: 'Real place', onmap: 'Open map', random: 'Random place',
+    useplace: 'Apply', close: 'Close', loadmodel: 'Loading elevation model', known: 'Known places', pickarea: 'Select an area with an elevation model', east: 'E', searching: 'Searching',
+    nodata: 'No elevation data at this point', camera: 'Camera', chase: 'Chase', front: 'Front camera', free: 'Free', lidar: 'LiDAR', inset: 'Inset', points: 'Point cloud', terrain: 'Off',
+    mapped: 'Mapped', upright: 'Set upright', again: 'To start', stop: 'Exit', speed: 'Speed', driven: 'Distance', tilt: 'Tilt', underground: 'Ground', softsand: 'soft sand', outside: 'outside',
+    arrived: a => `Goal reached after ${a} m`, tipped: 'Tipped over', drivekeys: 'Drive', shift: 'Shift', faster: 'Faster', packed: 'Downloaded: ', loading: 'Loading generator' },
 }
 const $ = id => document.getElementById(id)
 let lang = localStorage.lang || (navigator.language.startsWith('de') ? 'de' : 'en')
@@ -33,42 +27,35 @@ const num = (v, digits = 1) => v.toLocaleString(lang, { maximumFractionDigits: d
 
 // ---------- settings ----------
 
+// Shares are stored as 0 to 1 and shown in percent
+const PERCENT = ['rocks', 'sand', 'burial', 'soft', 'bedrock']
 function field(key) {
-  const f = info.fields[key], box = document.createElement('div')
+  const f = info.fields[key], box = document.createElement('div'), k = PERCENT.includes(key) ? 100 : 1, tidy = v => +(v * k).toFixed(4)
   box.className = 'field'
   box.dataset.key = key
-  box.innerHTML = '<div class="top"><button class="name"></button><button class="quiet undo">↺</button><input type="number"><span class="unit"></span></div><input type="range"><p class="help" hidden></p>'
-  const [name, undo] = box.querySelectorAll('button'), [number, range] = box.querySelectorAll('input'), help = box.querySelector('.help')
+  box.innerHTML = '<label></label><button class="undo">↺</button><input type="number"><span class="unit"></span><input type="range">'
+  const [name, undo] = box.children, [number, range] = box.querySelectorAll('input')
   name.textContent = f[lang]
+  name.htmlFor = number.id = 'field_' + key
   undo.title = t('reset')
-  box.querySelector('.unit').textContent = f.unit
+  box.querySelector('.unit').textContent = k === 100 ? '%' : f.unit
   for (const input of [number, range]) {
-    Object.assign(input, { min: f.lo, max: f.hi, step: f.step })
+    Object.assign(input, { min: tidy(f.lo), max: tidy(f.hi), step: tidy(f.step) })
     input.setAttribute('aria-label', f[lang])
   }
-  name.onclick = () => { help.hidden = !help.hidden }
-  help.textContent = f['help_' + lang] + ' '
-  if (f.source === 'assumption') help.append(t('assumption'))
-  else {
-    const text = info.sources[f.source], link = text.match(/https?:\S+/)
-    const a = document.createElement(link ? 'a' : 'span')
-    if (link) Object.assign(a, { href: link[0].replace(/[.,]$/, ''), target: '_blank', rel: 'noreferrer' })
-    a.textContent = text.split('). ')[0] + ')'
-    help.append(t('source') + ': ', a)
-  }
   const show = () => {
-    number.value = range.value = values[key]
+    number.value = range.value = tidy(values[key])
     box.classList.toggle('changed', values[key] !== base[key])
   }
   const set = v => {
     if (Number.isNaN(v)) return show()
-    values[key] = Math.min(f.hi, Math.max(f.lo, v))
+    values[key] = Math.min(f.hi, Math.max(f.lo, +(v / k).toFixed(6)))
     show()
     preview()
   }
   range.oninput = () => set(+range.value)
   number.onchange = () => set(parseFloat(number.value))
-  undo.onclick = () => set(base[key])
+  undo.onclick = () => set(base[key] * k)
   show()
   return box
 }
@@ -77,7 +64,6 @@ function build() {
   document.documentElement.lang = lang
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t) })
   $('dice').title = t('dice')
-  $('route').title = t('pathhelp')
   $('lang').textContent = t('other')
   const preset = $('preset').value || 'mixed', open = [...document.querySelectorAll('#groups details[open]')].map(d => d.dataset.group)
   $('preset').replaceChildren(...Object.entries(info.presets).map(([k, p]) => new Option(p[lang], k)))
@@ -97,6 +83,8 @@ function build() {
   }))
   place.refresh()
   facts()
+  model?.pins?.forEach(p => p.name())
+  draw()
 }
 
 $('preset').onchange = () => {
@@ -181,7 +169,7 @@ async function make(rough, first = false) {
   $('driveStart').disabled = true
   $('make').disabled = !rough
   $('export').disabled = true
-  say(t(!SITE || first ? 'working' : loaded ? 'slow' : 'loading'))
+  say(t(!SITE || first || loaded ? 'working' : 'loading'))
   try {
     const made = await (first ? engine.first() : engine.make(values, rough))
     await show(made)
@@ -205,13 +193,12 @@ $('options').onsubmit = async e => {
 
 function facts() {
   if (!current) return
-  const r = current.result, k = current.task, about = current.preview ? '≈ ' : '', rows = []
+  const r = current.result, k = current.task, about = current.preview ? '~' : '', rows = []
   if (k) rows.push([t('path'), num(k.safe_path_m) + ' m'], [t('direct'), num(k.straight_line_m) + ' m'])
   if (!current.preview) rows.push([t('risky'), num(100 * r.risky) + ' %'], [t('impassable'), num(100 * r.impassable) + ' %'])
   rows.push([t('relief'), num(current.info.relief_m, 2) + ' m'], [t('rocks'), about + num(current.info.rocks, 0)])
   const checks = Object.values(current.info.real_range), good = checks.filter(c => c.inside).length
-  if (current.info.model) rows.push([t('measured'), t('frommars')])
-  if (checks.length) rows.push([t('real'), good === checks.length ? t('yes') : t('partly')(good, checks.length)])
+  if (checks.length) rows.push([t('real'), `${good} / ${checks.length}`])
   $('facts').replaceChildren(...rows.map(([a, b]) => {
     const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd')
     dt.textContent = a
@@ -223,20 +210,20 @@ function facts() {
 
 // ---------- 3D view ----------
 
-const SKY = 0xc2ab8a
+const HAZE = new THREE.Color(0xc9b091).convertSRGBToLinear()
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true })
 renderer.outputEncoding = THREE.sRGBEncoding
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 const scene = new THREE.Scene()
-scene.background = new THREE.Color(SKY)
-scene.fog = new THREE.Fog(SKY, 40, 160)
-const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 500)
+scene.fog = new THREE.Fog(HAZE, 1e5, 1e6)
+const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 1000)
 camera.up.set(0, 0, 1)
 const orbit = new THREE.OrbitControls(camera, renderer.domElement)
 orbit.maxPolarAngle = Math.PI * 0.495
 orbit.addEventListener('change', draw)
-scene.add(new THREE.HemisphereLight(0xe6dccd, 0x8a7663, 0.7))
+scene.add(new THREE.HemisphereLight(0xeee6dc, 0x8a7663, 0.75))
 const sun = new THREE.DirectionalLight(0xfff6ea, 0.95)
 sun.castShadow = true
 sun.shadow.mapSize.set(4096, 4096)
@@ -244,7 +231,7 @@ sun.shadow.normalBias = 0.03
 scene.add(sun, sun.target)
 let model = null, framed = 0
 
-function draw() { renderer.render(scene, camera) }
+function draw() { if (model) renderer.render(scene, camera) }
 function resize() {
   const box = $('view').parentElement
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -264,16 +251,121 @@ async function texture(name) {
     done(x)
   }, undefined, fail))
 }
+const picture = () => texture(view === 'hazards' ? 'hazards' : 'natural')
+
+// Elevation colours and contour lines, drawn over the picture of the surface
+const RAMP = ['#20405f', '#3f7389', '#7fa595', '#cbc191', '#f5ead0']
+const heights = { on: { value: 0 }, lo: { value: 0 }, hi: { value: 1 }, gap: { value: 1 }, ramp: { value: RAMP.map(c => new THREE.Color(c).convertSRGBToLinear()) } }
+function landMaterial(map) {
+  const m = new THREE.MeshLambertMaterial({ map })
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { hOn: heights.on, hLo: heights.lo, hHi: heights.hi, hGap: heights.gap, hRamp: heights.ramp })
+    s.vertexShader = 'varying float vHigh;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh = position.z;')
+    s.fragmentShader = 'varying float vHigh;\nuniform float hOn, hLo, hHi, hGap;\nuniform vec3 hRamp[5];\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      if (hOn > 0.5) {
+        float k = clamp((vHigh - hLo) / (hHi - hLo), 0.0, 1.0) * 4.0;
+        vec3 c = mix(hRamp[0], hRamp[1], clamp(k, 0.0, 1.0));
+        for (int i = 1; i < 4; i++) c = mix(c, hRamp[i + 1], clamp(k - float(i), 0.0, 1.0));
+        float line = vHigh / hGap, wide = fwidth(line);
+        float thin = 1.0 - smoothstep(0.5, 1.3, abs(fract(line - 0.5) - 0.5) / wide), thick = 1.0 - smoothstep(1.0, 2.0, abs(fract(line / 5.0 - 0.5) - 0.5) * 5.0 / wide);
+        diffuseColor.rgb = c * (1.0 - 0.6 * max(0.55 * thin * (1.0 - smoothstep(0.3, 0.8, wide)), thick));
+      }`)
+  }
+  return m
+}
+const nice = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(k => k * p).find(k => k >= v) }
+
+// What lies around the terrain: a cut block with a scale in the overview, open land and sky in the test drive
+const surroundings = (() => {
+  function border(z, n, count) {
+    const at = (i, j) => z[Math.round(i) * n + Math.round(j)], k = (n - 1) / count, ring = []
+    for (let a = 0; a < count; a++) ring.push([a, 0])
+    for (let a = 0; a < count; a++) ring.push([count, a])
+    for (let a = count; a > 0; a--) ring.push([a, count])
+    for (let a = count; a > 0; a--) ring.push([0, a])
+    return ring.map(([x, y]) => [2 * x / count - 1, 2 * y / count - 1, at(y * k, x * k)])
+  }
+  function strip(rings, colour) {
+    const m = rings[0].length, g = new THREE.BufferGeometry(), index = []
+    for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < m; i++) {
+      const a = r * m + i, b = r * m + (i + 1) % m
+      index.push(a, a + m, b, b, a + m, b + m)
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(rings.flat(2), 3))
+    g.setIndex(index)
+    g.computeVertexNormals()
+    return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: new THREE.Color(colour).convertSRGBToLinear(), side: THREE.DoubleSide }))
+  }
+  function scale(half, low) {
+    const S = 2048, wide = 2.6 * half, c = document.createElement('canvas'), g = c.getContext('2d'), px = v => (v / wide + 0.5) * S, unit = S / wide, ink = css('--soft')
+    c.width = c.height = S
+    g.shadowColor = 'rgba(0,0,0,.35)'
+    g.shadowBlur = 40
+    g.fillRect(px(-half) + 6, px(-half) + 6, 2 * half * unit - 12, 2 * half * unit - 12)
+    g.shadowBlur = 0
+    g.shadowColor = 'transparent'
+    g.fillStyle = g.strokeStyle = ink
+    g.lineWidth = 3
+    const gap = nice(half / 3.1), from = half * 1.03, long = half * 0.035, size = Math.round(0.062 * half * unit)
+    g.font = size + 'px ' + getComputedStyle(document.body).fontFamily
+    g.textBaseline = 'middle'
+    const line = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(px(x0), px(y0)); g.lineTo(px(x1), px(y1)); g.stroke() }
+    line(-half, from, half, from)
+    line(-from, half, -from, -half)
+    for (let v = 0; v <= 2 * half + 1e-6; v += gap) {
+      line(v - half, from, v - half, from + long)
+      line(-from, half - v, -from - long, half - v)
+      g.textAlign = 'center'
+      g.fillText(num(v, 1) + (v + gap > 2 * half + 1e-6 ? ' m' : ''), px(v - half), px(from + 2.4 * long))
+      g.textAlign = 'right'
+      if (v) g.fillText(num(v, 1), px(-from - 1.5 * long), px(half - v))
+    }
+    const x = px(1.14 * half), y = px(-0.86 * half), a = 0.075 * half * unit
+    g.beginPath(); g.moveTo(x, y - a); g.lineTo(x + a * 0.42, y + a * 0.5); g.lineTo(x, y + a * 0.2); g.lineTo(x - a * 0.42, y + a * 0.5); g.closePath(); g.fill()
+    g.textAlign = 'center'
+    g.fillText('N', x, y + a * 1.1)
+    const map = new THREE.CanvasTexture(c)
+    map.encoding = THREE.sRGBEncoding
+    map.anisotropy = 8
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false }))
+    plane.position.z = low
+    return plane
+  }
+  function sky() {
+    const g = new THREE.SphereGeometry(400, 32, 24), p = g.attributes.position, colour = new Float32Array(3 * p.count), top = new THREE.Color(0x9c8468).convertSRGBToLinear(), c = new THREE.Color()
+    for (let i = 0; i < p.count; i++) c.copy(HAZE).lerp(top, Math.max(0, p.getY(i) / 400) ** 0.7).toArray(colour, 3 * i)
+    g.setAttribute('color', new THREE.BufferAttribute(colour, 3))
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }))
+    m.rotation.x = Math.PI / 2
+    return m
+  }
+  function add(group, z, n, half, mid, lowest) {
+    const low = lowest - 0.07 * half, ring = border(z, n, n - 1), coarse = border(z, n, Math.min(n - 1, 300))
+    const block = strip([ring.map(([x, y, h]) => [x * half, y * half, h]), ring.map(([x, y]) => [x * half, y * half, low])], 0x8b735e)
+    block.receiveShadow = true
+    const land = strip(roverModel.FADE.map(([k, flat]) => coarse.map(([x, y, h]) => [x * half * k, y * half * k, h + (mid - h) * flat])), 0xa67a52)
+    land.receiveShadow = true
+    const parts = [[block, 'overview'], [scale(half, low), 'overview'], [land, 'outside'], [sky(), 'outside']]
+    for (const [m, where] of parts) { m[where] = true; m.visible = where === 'overview'; group.add(m) }
+  }
+  function driving(on) {
+    scene.background = on ? HAZE : new THREE.Color(css('--view'))        // three.js does not convert the background
+    if (!model) return
+    model.children.forEach(m => { m.visible = on ? !m.overview : !m.outside })
+    scene.fog.near = on ? 1.2 * model.half : 1e5
+    scene.fog.far = on ? 9 * model.half : 1e6
+  }
+  return { add, driving }
+})()
 
 async function show(made) {
   current = made
-  const [buffer, colour] = await Promise.all([engine.mesh(made.id), texture(view)])
+  const [buffer, colour] = await Promise.all([engine.mesh(made.id), picture()])
   const data = new Float32Array(buffer), n = data[0], step = data[1], half = (n - 1) * step / 2, z = data.subarray(3, 3 + n * n)
   const ground = new THREE.PlaneGeometry(2 * half, 2 * half, n - 1, n - 1), p = ground.attributes.position.array
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) p[3 * (i * n + j) + 2] = z[(n - 1 - i) * n + j]      // the plane starts at the top row
   ground.computeVertexNormals()
-  const next = new THREE.Group()
-  const land = new THREE.Mesh(ground, new THREE.MeshLambertMaterial({ map: colour }))
+  const next = new THREE.Group(), land = new THREE.Mesh(ground, landMaterial(colour))
   next.add(land)
   const tri = data.subarray(3 + n * n)
   if (tri.length) {
@@ -286,37 +378,53 @@ async function show(made) {
     next.add(new THREE.Mesh(g, land.material))
   }
   next.children.forEach(m => { m.castShadow = m.receiveShadow = true })
-  if (made.task) {
-    next.marks = route(made.task, half / 15)       // path, start, goal, rover
-    next.add(...next.marks)
-  }
+  const mid = z.reduce((a, b) => a + b, 0) / z.length, [lo, hi] = z.reduce(([a, b], h) => [Math.min(a, h), Math.max(b, h)], [Infinity, -Infinity])
+  surroundings.add(next, z, n, half, mid, lo)
+  if (made.task) next.add(...route(made.task, half / 15))
   if (model) {
     scene.remove(model)
-    model.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose() })
+    model.traverse(o => { if (o.shared) return; o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose() })
   }
-  model = next
-  model.land = land
+  model = Object.assign(next, { land, half, mid, pins: next.children.filter(m => m.name instanceof Function) })
   scene.add(model)
-  const mid = z.reduce((a, b) => a + b, 0) / z.length
+  heights.lo.value = lo
+  heights.hi.value = hi
+  heights.gap.value = nice((hi - lo) / 25)
   Object.assign(sun.shadow.camera, { left: -half * 1.5, right: half * 1.5, top: half * 1.5, bottom: -half * 1.5, near: 1, far: 8 * half })
   sun.position.set(-2.2 * half, 1.3 * half, 1.7 * half + mid)
   sun.shadow.camera.updateProjectionMatrix()
-  scene.fog.near = 3 * half
-  scene.fog.far = 12 * half
-  Object.assign(model, { half, mid })
+  surroundings.driving(false)
   home()
   $('export').disabled = $('driveStart').disabled = made.preview
-  $('route').hidden = !made.task
   facts()
+  legend()
+  draw()
+  if (made.task && !made.preview) park(next, made.task.start, z, n, step).catch(() => {})
+}
+
+// The rover at the start
+async function park(group, start, z, n, step) {
+  const size = values.rover_length / 0.4, body = await roverModel.build(), car = roverModel.terrain(z, n, step, size)
+  if (group !== model) return
+  car.put(start.x / size, start.y / size, start.yaw)
+  car.run(1.5, 0, 0)
+  body.pose(car.state, size)
+  body.group.overview = true
+  body.group.visible = !drive.active
+  body.group.traverse(o => { o.shared = true })
+  group.add(body.group)
   draw()
 }
 
 function home() {
   const { half, mid } = model
+  camera.fov = 42
+  camera.near = 0.05
+  camera.updateProjectionMatrix()
   if (framed !== half) {
-    camera.position.set(-1.1 * half, -1.75 * half, 1.25 * half + mid)
-    orbit.target.set(0, -0.1 * half, mid)
-    orbit.maxDistance = 6 * half
+    camera.position.set(-1.3 * half, -2.65 * half, 1.95 * half + mid)
+    orbit.target.set(-0.02 * half, -0.2 * half, mid - 0.05 * half)
+    orbit.maxDistance = 7 * half
     orbit.update()
     framed = half
   }
@@ -324,37 +432,72 @@ function home() {
 }
 
 function route(task, big) {
-  const line = new THREE.CatmullRomCurve3(task.path.filter((_, i) => i % 3 === 0 || i === task.path.length - 1).map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.06)))
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(line, task.path.length, 0.04 * big, 6), new THREE.MeshBasicMaterial({ color: 0xfdf6e8 }))
-  const pin = (at, colour) => {
-    const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).convertSRGBToLinear() })
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.6), m), ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 14), m)
+  const line = new THREE.CatmullRomCurve3(task.path.filter((_, i) => i % 3 === 0 || i === task.path.length - 1).map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.05)))
+  const tube = radius => new THREE.Mesh(new THREE.TubeGeometry(line, 2 * task.path.length, radius, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }))
+  const wide = tube(0.03 * big), thin = tube(0.006)
+  wide.overview = thin.outside = true
+  const pin = (at, key, colour) => {
+    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).convertSRGBToLinear() }), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * big, 0.03 * big, 1.5 * big), m)
     pole.rotation.x = Math.PI / 2
-    pole.position.z = 0.8
-    ball.position.z = 1.8
-    g.add(pole, ball)
-    g.scale.setScalar(big)
+    const c = document.createElement('canvas'), map = new THREE.CanvasTexture(c), sign = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, fog: false })), g = new THREE.Group()
+    map.encoding = THREE.sRGBEncoding
+    g.name = () => {
+      const p = c.getContext('2d'), font = '600 40px ' + getComputedStyle(document.body).fontFamily
+      p.font = font
+      c.width = p.measureText(t(key)).width + 36
+      c.height = 60
+      p.font = font
+      p.fillStyle = colour
+      p.fillRect(0, 0, c.width, c.height)
+      p.fillStyle = '#fff'
+      p.textBaseline = 'middle'
+      p.fillText(t(key), 18, 32)
+      sign.scale.set(0.024 * c.width / c.height, 0.024, 1)
+      map.dispose()
+      map.needsUpdate = true
+    }
+    g.name()
+    pole.position.z = 0.75 * big
+    sign.position.z = 1.6 * big
+    g.add(pole, sign)
     g.position.set(at.x, at.y, at.z)
     return g
   }
-  const rover = new THREE.Mesh(new THREE.BoxGeometry(values.rover_length, values.rover_width, 0.12), new THREE.MeshLambertMaterial({ color: 0xf2f2ee }))
-  rover.position.set(task.start.x, task.start.y, task.start.z + values.wheel + 0.06)
-  rover.rotation.z = task.start.yaw
-  rover.castShadow = true
-  return [tube, pin(task.start, 0x2f7fb8), pin(task.goal, 0xc23b22), rover]
+  const start = pin(task.start, 'start', '#1f5f8b')
+  start.overview = true
+  return [wide, thin, start, pin(task.goal, 'goal', '#a5352a')]
+}
+
+function legend() {
+  $('classes').hidden = view !== 'hazards'
+  $('heights').hidden = view !== 'height'
+  if (!model) return
+  const { lo, hi, gap } = heights
+  $('ramp').style.background = `linear-gradient(90deg, ${RAMP.join()})`
+  $('lowest').textContent = num(lo.value, 2) + ' m'
+  $('highest').textContent = num(hi.value, 2) + ' m'
+  $('gap').textContent = `${t('contours')} ${num(gap.value, 3)} m`
 }
 
 $('tabs').onclick = async e => {
-  if (!e.target.dataset.view) return
+  if (!e.target.dataset.view || view === e.target.dataset.view) return
+  const before = view
   view = e.target.dataset.view
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b === e.target))
-  $('classes').hidden = view !== 'hazards'
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b === e.target))
+  heights.on.value = view === 'height' ? 1 : 0
+  legend()
   if (!model) return
-  const old = model.land.material.map
-  model.land.material.map = await texture(view)
-  old.dispose()
+  if ((before === 'hazards') !== (view === 'hazards')) {
+    const mine = model, map = await picture()
+    if (mine !== model) return map.dispose()
+    model.land.material.map.dispose()
+    model.land.material.map = map
+  }
   draw()
 }
+
+surroundings.driving(false)
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!drive.active) { surroundings.driving(false); draw() } })
 
 engine.settings().then(data => {
   info = data

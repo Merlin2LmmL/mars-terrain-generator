@@ -16,9 +16,9 @@ const place = (() => {
   function choose(product, lon, lat) {
     chosen = { model: product, lon: +lon.toFixed(5), lat: +lat.toFixed(5) }
     if (box) box.setBounds(outline(chosen))
-    else box = L.rectangle(outline(chosen), { color: '#fff', weight: 2, fillColor: '#2f7fb8', fillOpacity: 0.45, interactive: false }).addTo(map)
+    else box = L.rectangle(outline(chosen), { color: '#fff', weight: 2, fillColor: '#1f5f8b', fillOpacity: 0.45, interactive: false }).addTo(map)
     $('mapUse').disabled = false
-    tell(`${label(chosen)} · ${num(metres(), 0)} × ${num(metres(), 0)} m`)
+    tell(`${label(chosen)}, ${num(metres(), 0)} m × ${num(metres(), 0)} m`)
   }
   async function open(product, at) {
     const mine = ++asked
@@ -38,7 +38,7 @@ const place = (() => {
     map = L.map('map', { crs: L.CRS.EPSG4326, center: [18.45, 77.4], zoom: 6, minZoom: 1, maxZoom: 14, attributionControl: true })
     map.attributionControl.setPrefix('')
     L.tileLayer('https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m/1.0.0/default/default028mm/{z}/{y}/{x}.jpg',
-      { tileSize: 256, maxNativeZoom: 7, noWrap: true, bounds: [[-90, -180], [90, 180]], attribution: 'NASA/JPL Mars Trek · HiRISE: NASA/JPL/University of Arizona/USGS' }).addTo(map)
+      { tileSize: 256, maxNativeZoom: 7, noWrap: true, bounds: [[-90, -180], [90, 180]], attribution: 'NASA/JPL Mars Trek, HiRISE: NASA/JPL/University of Arizona/USGS' }).addTo(map)
     const canvas = L.canvas({ padding: 0.4 })
     for (const [product, w, s, e, n] of models) {
       L.rectangle([[s, w], [n, e]], { renderer: canvas, color: '#ff9a4a', weight: 1.5, fillOpacity: 0.2 })
@@ -65,7 +65,7 @@ const place = (() => {
   }
   function refresh() {
     const real = !!values.place
-    document.querySelectorAll('#source button').forEach(b => b.classList.toggle('on', (b.dataset.source === 'real') === real || (b.dataset.source === 'real' && !$('where').hidden && !real)))
+    document.querySelectorAll('#source button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.source === 'real') === real))
     $('where').hidden = !real
     $('regionPick').hidden = real
     if (real) {
