@@ -6,6 +6,7 @@ from .hazards import BEDROCK, ROCK, SAND
 from .relief import smooth_noise
 
 DUST, SANDY, SLAB, STONE = (np.array(c) for c in ((0.67, 0.50, 0.35), (0.47, 0.36, 0.27), (0.72, 0.58, 0.43), (0.40, 0.32, 0.26)))
+STONE_LINEAR = tuple(float(c)**2.2 for c in STONE)      # glTF colour factors are linear
 
 
 def colours(t):
@@ -22,9 +23,9 @@ def colours(t):
     dusty = np.clip(dusty, 0, 1)[..., None] * np.where(m == ROCK, 0.35, 0.55)[..., None]
     c = c * (1 - dusty) + DUST * dusty
     grain = rng.standard_normal((n, n))
-    gravel = (grain > 1.9) & (m != SAND) & (m != ROCK)
+    gravel = (grain > 2.2) & (m != SAND) & (m != ROCK)
     c *= (1 + 0.035 * grain + 0.05 * smooth_noise(n, dx, 3, rng, 2))[..., None]
-    c[gravel] *= 0.72
+    c[gravel] *= 0.82
     return np.clip(c, 0, 1)
 
 

@@ -1,5 +1,7 @@
 """Writes a terrain for Gazebo and other simulators, with truth map and report."""
+import io
 import json
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +41,64 @@ def write_obj(path, vertices, faces, uv, texture):
         np.savetxt(f, np.c_[g[:, 0], g[:, 0], g[:, 1], g[:, 1], g[:, 2], g[:, 2]], "f %d/%d %d/%d %d/%d")
 
 
+def write_glb(path, parts):
+    """Binary glTF. parts: dicts with vertices, faces, colour and optionally uv and texture (RGB array). glTF is y-up."""
+    blob, views, accessors, meshes, nodes, materials, images = bytearray(), [], [], [], [], [], []
+
+    def add(data, target=None):
+        blob.extend(b"\0" * (-len(blob) % 4))
+        views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(data)) | (dict(target=target) if target else {}))
+        blob.extend(data)
+        return len(views) - 1
+
+    def accessor(a, kind, code, target, **extra):
+        accessors.append(dict(bufferView=add(a.tobytes(), target), componentType=code, count=a.size if kind == "SCALAR" else len(a), type=kind) | extra)
+        return len(accessors) - 1
+
+    for i, p in enumerate(parts):
+        v = p["vertices"]
+        v = np.c_[v[:, 0], v[:, 2], -v[:, 1]].astype("<f4")
+        f = p["faces"]
+        if p.get("flat"):
+            v, f = v[f].reshape(-1, 3), np.arange(3 * len(f)).reshape(-1, 3)
+        tri = v[f]
+        face = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        nrm = np.stack([np.bincount(f.ravel(), np.repeat(face[:, a], 3), len(v)) for a in range(3)], 1)
+        nrm = (nrm / np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)).astype("<f4")
+        uv = p.get("uv")
+        if not p.get("flat"):       # own normals for faces at sharp edges, otherwise rock steps look like sand
+            unit = face / np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-12)
+            sharp = (np.einsum("fvc,fc->fv", nrm[f], unit) < 0.9).any(1)
+            extra = f[sharp].ravel()
+            f = f.copy()
+            f[sharp] = len(v) + np.arange(len(extra)).reshape(-1, 3)
+            v, nrm = np.concatenate([v, v[extra]]), np.concatenate([nrm, np.repeat(unit[sharp], 3, 0).astype("<f4")])
+            uv = uv if uv is None else np.concatenate([uv, uv[extra]])
+        attributes = dict(POSITION=accessor(v, "VEC3", 5126, 34962, min=v.min(0).tolist(), max=v.max(0).tolist()), NORMAL=accessor(nrm, "VEC3", 5126, 34962))
+        look_ = dict(metallicFactor=0, roughnessFactor=1, baseColorFactor=[*p.get("colour", (1, 1, 1)), 1])
+        if uv is not None:
+            uv = np.c_[uv[:, 0], 1 - uv[:, 1]].astype("<f4")
+            attributes["TEXCOORD_0"] = accessor(uv, "VEC2", 5126, 34962)
+            png = io.BytesIO()
+            Image.fromarray(p["texture"]).save(png, "PNG", compress_level=1)
+            images.append(dict(bufferView=add(png.getvalue()), mimeType="image/png"))
+            look_["baseColorTexture"] = dict(index=len(images) - 1)
+        materials.append(dict(name=p["name"], pbrMetallicRoughness=look_))
+        meshes.append(dict(name=p["name"], primitives=[dict(attributes=attributes, indices=accessor(f.astype("<u4").ravel(), "SCALAR", 5125, 34963), material=i)]))
+        nodes.append(dict(name=p["name"], mesh=i))
+    blob.extend(b"\0" * (-len(blob) % 4))
+    head = dict(asset=dict(version="2.0", generator="mars-terrain-generator"), scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes,
+                meshes=meshes, materials=materials, accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(blob))])
+    if images:
+        head |= dict(images=images, textures=[dict(source=i) for i in range(len(images))])
+    text = json.dumps(head).encode()
+    text += b" " * (-len(text) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(blob)))
+        f.write(struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(blob), b"BIN\0"))
+        f.write(blob)
+
+
 def ground_mesh(t, nodes=MAX_NODES):
     """Triangles of the ground without the separate rocks, centred on the origin. Also returns the height error."""
     n = t.ground.shape[0]
@@ -72,17 +132,15 @@ def rock_mesh(t):
 
 
 def world_sdf(parts, name, gravity):
-    def body(part):
-        look_at = "ground.obj" if part == "ground" else "rocks.stl"
-        colour = "" if part == "ground" else "<material><ambient>0.40 0.32 0.26 1</ambient><diffuse>0.40 0.32 0.26 1</diffuse><specular>0 0 0 1</specular></material>"
-        return f'<visual name="{part}"><geometry><mesh><uri>meshes/{look_at}</uri></mesh></geometry>{colour}</visual>'
+    # Gazebo does not turn y-up glTF files upright by itself
+    visual = '<visual name="surface"><pose>0 0 0 1.5707963 0 0</pose><geometry><mesh><uri>meshes/terrain.glb</uri></mesh></geometry></visual>'
 
     def contact(part):
         mu = FRICTION[part]
         return (f'<collision name="{part}"><geometry><mesh><uri>meshes/{part}.stl</uri></mesh></geometry>'
                 f"<surface><friction><ode><mu>{mu}</mu><mu2>{mu}</mu2></ode></friction></surface></collision>")
 
-    shapes = "\n      ".join([body("ground")] + ([body("rocks")] if "rocks" in parts else []) + [contact(p) for p in parts])
+    shapes = "\n      ".join([visual] + [contact(p) for p in parts])
     return f"""<?xml version="1.0"?>
 <sdf version="1.9">
   <world name="{name}">
@@ -154,8 +212,15 @@ def report_text(r):
     return "\n".join(lines)
 
 
-def export(t, folder, world_name="mars", gravity=EARTH, support_grid=0.4, light=False):
-    """Writes all files. light=True leaves out the textured mesh and pictures, for large batches."""
+def surface_parts(t, v, f, uv, rv, rf):
+    parts = [dict(name="ground", vertices=v, faces=f, uv=uv, texture=(look.colours(t)[::-1] * 255).astype(np.uint8))]
+    if len(rf):
+        parts.append(dict(name="rocks", vertices=rv, faces=rf, colour=look.STONE_LINEAR, flat=True))
+    return parts
+
+
+def export(t, folder, world_name="mars", gravity=EARTH, support_grid=0.4, light=False, obj=False):
+    """Writes all files. light=True leaves out pictures and tables, for large batches. obj=True adds a text mesh (slow)."""
     out = Path(folder)
     (out / "meshes").mkdir(parents=True, exist_ok=True)
     v, f, uv, soft, error = ground_mesh(t)
@@ -166,9 +231,11 @@ def export(t, folder, world_name="mars", gravity=EARTH, support_grid=0.4, light=
         old.unlink()
     for name, (vs, fs) in parts.items():
         write_stl(out / "meshes" / f"{name}.stl", vs, fs)
-    rgb = (look.colours(t)[::-1] * 255).astype(np.uint8)
-    Image.fromarray(rgb).save(out / "meshes" / "colour.png")
-    write_obj(out / "meshes" / "ground.obj", v, f, uv, "colour.png")
+    surface = surface_parts(t, v, f, uv, rv, rf)
+    write_glb(out / "meshes" / "terrain.glb", surface)
+    if obj:
+        Image.fromarray(surface[0]["texture"]).save(out / "meshes" / "colour.png")
+        write_obj(out / "meshes" / "ground.obj", v, f, uv, "colour.png")
     (out / "world.sdf").write_text(world_sdf(parts, world_name, gravity))
 
     t.info["mesh_error_p99_m"] = round(error, 4)

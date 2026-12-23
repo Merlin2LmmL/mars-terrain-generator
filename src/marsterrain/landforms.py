@@ -37,24 +37,28 @@ def ledges(z, res, height, amount, rng):
     return out, where * np.exp(-((frac - 0.5) / (3 * riser))**2)
 
 
-def slabs(n, res, size, rng, where):
-    """Height pattern of cracked rock plates in the cells marked by where."""
-    out = np.zeros((n, n))
+def slabs(bed, res, size, rng, where):
+    """Breaks the bed into flat, slightly tilted plates with cracks in the cells marked by where."""
+    n = bed.shape[0]
+    out = bed.copy()
     if not where.any():
         return out
     extent = n * res
     m = int(np.ceil(extent / size)) + 4
     g = (np.indices((m, m)).reshape(2, -1).T - 1.5 + rng.uniform(-0.48, 0.48, (m * m, 2))) * size
-    warp = 0.35 * size
-    wx, wy = warp * smooth_noise(n, res, 4 * size, rng, 2), warp * smooth_noise(n, res, 4 * size, rng, 2)
+    warp = 0.18 * size
+    wx, wy = warp * smooth_noise(n, res, 5 * size, rng, 2), warp * smooth_noise(n, res, 5 * size, rng, 2)
     iy, ix = np.nonzero(where)
     p = np.c_[iy * res + wy[iy, ix], ix * res + wx[iy, ix]]
     d, i = cKDTree(g).query(p, k=2, workers=-1)
     near = i[:, 0]
     offset = rng.normal(0, 0.035, len(g))
-    tilt = rng.normal(0, np.tan(np.radians(2.5)), (len(g), 2))
+    at = np.clip((g / res).round().astype(int), 0, n - 1)
+    slope = np.stack(np.gradient(gaussian_filter(bed, size / res), res), -1)[at[:, 0], at[:, 1]]
+    tilt = 0.6 * slope + rng.normal(0, np.tan(np.radians(2.5)), (len(g), 2))
+    level = bed[at[:, 0], at[:, 1]]
     crack = 0.14 * np.exp(-((d[:, 1] - d[:, 0]) / 0.09)**1.5)
-    out[iy, ix] = offset[near] + np.sum((p - g[near]) * tilt[near], 1) - crack
+    out[iy, ix] = level[near] + offset[near] + np.sum((p - g[near]) * tilt[near], 1) - crack
     return out
 
 
@@ -108,7 +112,7 @@ def ripples(n, res, wavelength, height, wind_deg, rng):
     y, x = np.mgrid[0:n, 0:n] * res
     a = np.radians(wind_deg)
     along = x * np.cos(a) + y * np.sin(a)
-    bend = 0.55 * smooth_noise(n, res, 7 * wavelength, rng, 2) + 0.9 * smooth_noise(n, res, 25 * wavelength, rng)
+    bend = 0.16 * smooth_noise(n, res, 5 * wavelength, rng, 2) + 0.7 * smooth_noise(n, res, 30 * wavelength, rng)
 
     def crests(shift, stretch):
         p = along / (wavelength * stretch) + bend + shift
@@ -118,5 +122,5 @@ def ripples(n, res, wavelength, height, wind_deg, rng):
 
     mix = smoothstep(smooth_noise(n, res, 9 * wavelength, rng) * 2 + 0.5)
     pattern = mix * crests(0, 1) + (1 - mix) * crests(0.37, 1.18)
-    patch = 0.65 + 0.35 * np.clip(smooth_noise(n, res, 12 * wavelength, rng), -1.5, 1.5) / 1.5
+    patch = 0.75 + 0.25 * np.clip(smooth_noise(n, res, 12 * wavelength, rng), -1.5, 1.5) / 1.5
     return height * pattern * patch

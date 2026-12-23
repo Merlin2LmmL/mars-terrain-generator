@@ -48,3 +48,14 @@ def test_field_has_the_requested_spectrum():
     z = np.mean([stats.radial_psd(relief.synth_field(f, p, 512, 0.5, np.random.default_rng(i)), 0.5, np.array([0.02, 0.04, 0.08, 0.16, 0.5])) for i in range(4)], 0)
     want = 1e-3 * np.array([0.03, 0.06, 0.12, 0.3])**-3.2
     assert np.all(np.abs(np.log(z / want)) < 0.45)
+
+
+def test_slabs_are_flat_plates():
+    y, x = np.mgrid[0:400, 0:400] * 0.05
+    bed = 0.3 * np.sin(x) * np.sin(y)
+    where = np.zeros((400, 400), bool)
+    where[:, 200:] = True
+    out = landforms.slabs(bed, 0.05, 2.0, np.random.default_rng(0), where)
+    assert np.array_equal(out[:, :200], bed[:, :200])
+    bend = lambda z: np.median(np.abs(z[:, 200:-2] - 2 * z[:, 201:-1] + z[:, 202:]))
+    assert bend(out) < 0.5 * bend(bed)

@@ -39,12 +39,12 @@ def shapes(family, count=24):
     rng = np.random.default_rng({"angular": 11, "flat": 12, "round": 13}[family])
     out = []
     for _ in range(count):
-        m = {"angular": 13, "flat": 16, "round": 60}[family]
+        m = {"angular": 24, "flat": 26, "round": 70}[family]
         p = rng.normal(size=(m, 3))
         p /= np.linalg.norm(p, axis=1, keepdims=True)
         power = {"angular": 0.55, "flat": 0.5, "round": 0.95}[family]
         p = np.sign(p) * np.abs(p)**power
-        p *= rng.uniform(0.8, 1.0, (m, 1)) if family != "round" else rng.uniform(0.94, 1.0, (m, 1))
+        p *= rng.uniform(0.75, 1.0, (m, 1)) if family != "round" else rng.uniform(0.94, 1.0, (m, 1))
         p[:, 1] *= rng.uniform(0.6, 0.95)
         p[:, 2] -= p[:, 2].min()
         p[:, 2] /= p[:, 2].max()

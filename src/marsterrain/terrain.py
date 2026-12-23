@@ -54,25 +54,27 @@ def build(s, attempt=0):
     cover = landforms.fill_level(bed, dx, 2.5, 1 - s.bedrock)
     bare = bed > cover - 0.1
     if s.bedrock > 0:
-        bed = bed + landforms.slabs(n, dx, s.slab_size, rng("slabs"), bare)
+        bed = landforms.slabs(bed, dx, s.slab_size, rng("slabs"), bare)
     ground = landforms.soft_max(bed, cover, 0.05)
     material = np.where(bed > cover, BEDROCK, REGOLITH).astype(np.uint8)
 
-    level = landforms.fill_level(ground, dx, 9.0, s.sand)
     crest = s.ripple_height * s.ripple_length
+    thin = 0.05 * relief.smooth_noise(n, dx, 6.0, rng("sand edge"), 4)
+    level = landforms.fill_level(ground, dx, 9.0, s.sand)
     if s.sand > 0:
         depth = level - ground
         wave = landforms.ripples(n, dx, s.ripple_length, crest, s.wind, rng("ripples"))
-        ramp = landforms.smoothstep(depth / max(1.5 * crest, 0.1))
-        surface = level + wave * ramp
+        ramp = landforms.smoothstep((depth + 0.3 * crest) / max(1.5 * crest, 0.05))
+        surface = level + wave * ramp + thin * (1 - ramp)
         material[surface > ground] = SAND
         ground = landforms.soft_max(surface, ground, 0.04)
     sandy = material == SAND
     soft = np.zeros((n, n), bool)
     share = s.soft * min(1.0, 2 * s.hazards)
     if sandy.any() and share > 0:
-        patch = relief.smooth_noise(n, dx, 14.0, rng("soft sand"))
-        soft = sandy & (patch > np.quantile(patch[sandy], 1 - share)) & (level - ground > -crest)
+        # deep sand is soft first
+        patch = gaussian_filter(depth, 1.5 / dx) / 0.15 + relief.smooth_noise(n, dx, 14.0, rng("soft sand"), 3)
+        soft = sandy & (patch > np.quantile(patch[sandy], 1 - share))
 
     gy, gx = np.gradient(ground, dx)
     cliff = (np.hypot(gx, gy) > np.tan(np.radians(40))) & (material == BEDROCK)
@@ -89,7 +91,7 @@ def build(s, attempt=0):
     bodies = []
     for (x, y), size in zip(pos, d):
         i, j = cell(y), cell(x)
-        if size > 0.4 and material[i, j] != BEDROCK:
+        if size > 0.5 and material[i, j] != BEDROCK and shaping.uniform() < 0.6:
             _drift(ground, dx, x, y, size, wind)
         bodies.append(rocks.make_rock(x, y, size, ground[i, j], s.burial, s.angular, shaping))
     z = ground
@@ -122,7 +124,7 @@ def build(s, attempt=0):
 def _drift(ground, dx, x, y, d, wind):
     """Small sand tail in the lee of a rock."""
     n = ground.shape[0]
-    reach = 3 * d
+    reach = 2.2 * d
     i0, i1 = max(0, int((y - reach) / dx)), min(n, int((y + reach) / dx) + 1)
     j0, j1 = max(0, int((x - reach) / dx)), min(n, int((x + reach) / dx) + 1)
     if i0 >= i1 or j0 >= j1:
@@ -130,9 +132,9 @@ def _drift(ground, dx, x, y, d, wind):
     yy, xx = np.mgrid[i0:i1, j0:j1] * dx
     a = (xx - x) * np.cos(wind) + (yy - y) * np.sin(wind)
     c = -(xx - x) * np.sin(wind) + (yy - y) * np.cos(wind)
-    width = 0.42 * d * np.clip(1 - a / (3 * d), 0.15, 1)
-    ground[i0:i1, j0:j1] += np.where(a > -0.5 * d, 0.16 * d * np.exp(-(c / width)**2) * landforms.smoothstep((a + 0.5 * d) / (0.5 * d))
-                                     * landforms.smoothstep((2.8 * d - a) / (2.2 * d)), 0)
+    width = 0.55 * d * np.clip(1 - a / (2.6 * d), 0.2, 1)
+    ground[i0:i1, j0:j1] += np.where(a > -0.5 * d, 0.10 * d * np.exp(-(c / width)**2) * landforms.smoothstep((a + 0.5 * d) / (0.5 * d))
+                                     * landforms.smoothstep((2.0 * d - a) / (1.8 * d)), 0)
 
 
 def generate(s, attempts=12):

@@ -15,6 +15,7 @@ def add_settings(p):
     for key, f in FIELDS.items():
         p.add_argument("--" + key.replace("_", "-"), type=float, metavar=f.unit or "N", help=f"{f.en}: {f.help_en} ({f.lo:g} to {f.hi:g})")
     p.add_argument("--world-name", default="mars", help="name of the Gazebo world")
+    p.add_argument("--obj", action="store_true", help="also write the ground as OBJ text mesh (slow)")
     p.add_argument("--mars-gravity", action="store_true", help="3.72 instead of 9.81 m/s2")
 
 
@@ -25,9 +26,9 @@ def settings_from(a, seed):
 
 def make_one(job):
     from . import export, terrain
-    s, folder, world, gravity, light = job
+    s, folder, world, gravity, light, obj = job
     t = terrain.generate(s)
-    r = export.export(t, folder, world, gravity, light=light)
+    r = export.export(t, folder, world, gravity, light=light, obj=obj)
     task = r["task"] or {}
     return dict(seed=s.seed, folder=Path(folder).name, task_ok=t.info["task_ok"], rejected=len(t.info["rejected"]), impassable=r["result"]["impassable"],
                 risky=r["result"]["risky"], safe_path_m=task.get("safe_path_m"), straight_line_m=task.get("straight_line_m"), rocks=t.info["rocks"])
@@ -53,13 +54,13 @@ def main(argv=None):
         p.error(str(e))
     start = time.time()
     if a.command == "generate":
-        r = make_one((settings_from(a, a.seed), a.out, a.world_name, gravity, False))
+        r = make_one((settings_from(a, a.seed), a.out, a.world_name, gravity, False, a.obj))
         print(f"{a.out}: {100 * r['impassable']:.1f} % impassable, safe path {r['safe_path_m']} m for {r['straight_line_m']} m straight, "
               f"{r['rejected']} rejected, {time.time() - start:.1f} s")
         if not r["task_ok"]:
             print("warning: no start and goal with a safe path and a blocked straight line found", file=sys.stderr)
         return 0
-    jobs = [(settings_from(a, seed), a.out / f"terrain_{seed:05d}", a.world_name, gravity, True) for seed in range(a.seed, a.seed + a.count)]
+    jobs = [(settings_from(a, seed), a.out / f"terrain_{seed:05d}", a.world_name, gravity, True, a.obj) for seed in range(a.seed, a.seed + a.count)]
     a.out.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(a.jobs) as pool, open(a.out / "index.csv", "w", newline="") as f:
         table = None
