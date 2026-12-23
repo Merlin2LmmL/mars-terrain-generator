@@ -22,6 +22,7 @@ NODE = 12.8             # m; grid on which the 200 m elevation model is evaluate
 EDGE = 16.0             # m; transition from a HiRISE model to the global one
 SMALLEST = 3.3          # m; wider grids do not show ledges, slabs, sand and rocks
 CRATER_CELL, ROCK_CELL = 64.0, 12.8
+LARGEST = 45.0          # m; diameter of the largest crater that is scattered
 SWELL = 400.0           # m; a generated slope turns into hills of this size
 CROWDED = 8             # rocks are at most this many times denser than on average
 
@@ -177,8 +178,8 @@ class World:
 
     def craters(self, x, y, smallest=0):
         """All craters that reach into a window."""
-        reach = 1.3 * 45
-        if self.s.craters == 0:
+        reach = 1.3 * LARGEST
+        if self.s.craters == 0 or smallest > LARGEST:
             return np.array(self.big).reshape(-1, 15)
         i, j = (range(int((v[0] - reach) // CRATER_CELL), int((v[-1] + reach) // CRATER_CELL) + 1) for v in (y, x))
         t = np.concatenate([self._crater_cell(a, b) for a in i for b in j] + [np.array(self.big).reshape(-1, 15)])
