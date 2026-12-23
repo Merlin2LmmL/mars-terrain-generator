@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt, gaussian_filter, maximum_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, label, maximum_filter
 
 from . import hirise, landforms, look, mola, relief, rocks
 from .hazards import BEDROCK, REGOLITH, ROCK, SAND
@@ -19,11 +19,12 @@ SEPARATE = 0.08         # rocks from this model diameter (m) are exported as the
 COARSE = 0.8            # m; grid for everything that is smoothed over metres
 REACH = 36.0            # m; how far the smoothing looks beyond a window
 NODE = 12.8             # m; grid on which the 200 m elevation model is evaluated
-EDGE = 16.0             # m; transition from a HiRISE model to the global one
-JOIN, FADE = 40.0, 3000.0      # m; grid of the offset between both models, and how far it reaches beyond the HiRISE model
+EDGE = 16.0             # m; transition around gaps of a HiRISE model
+BORDER = 150.0          # m; ragged transition along its outer edge
+JOIN, FADE = 40.0, 3000.0       # m; grid of the offset between both models, and how far it reaches beyond the HiRISE model
 SMALLEST = 3.3          # m; wider grids do not show ledges, slabs, sand and rocks
 CRATER_CELL, ROCK_CELL = 64.0, 12.8
-LARGEST = 45.0          # m; diameter of the largest crater that is scattered
+CRATERS = 3.0, 45.0, 90.0, 180.0, 360.0, 720.0         # m; classes of diameters that are scattered, the largest suits the 200 m elevation model
 SWELL = 400.0           # m; a generated slope turns into hills of this size
 CROWDED = 8             # rocks are at most this many times denser than on average
 
@@ -74,13 +75,14 @@ class World:
             mola.check(self.lon, self.lat)
             if not s.estimated:
                 s = replace(s, relief=1, craters=0, big_crater=0, ledge=0)
+        self.crater_rate = self.asked.craters
         self.s, self.dx, self.half = s, s.res * s.scale, s.size * s.scale / 2
         self.info, self.levels = {}, {}
-        self._rock_cell, self._crater_cell = lru_cache(4096)(self._rock_cell), lru_cache(1024)(self._crater_cell)
+        self._rock_cell, self._crater_cell = lru_cache(4096)(self._rock_cell), lru_cache(4096)(self._crater_cell)
         freq, psd = relief.draw_spectrum(s.region, rng(self.key, "spectrum"))
         self.waves = relief.octaves(relief.power_law(freq, psd * max(s.relief, 1e-6)**2))
         self.tilt = np.zeros(2)
-        self.start, self.shift, self.fine = 0.0, 0.0, None
+        self.start, self.shift, self.calm, self.fine = 0.0, 0.0, 1.0, None
         if not s.place:
             self.tilt = s.relief * relief.draw_tilt(s.region, psd, rng(self.key, "tilt"))
         else:
@@ -115,6 +117,9 @@ class World:
         u, v = np.meshgrid(side, side)
         self.shift = float(np.nanmedian(z - self._elevation(u, v, self.dx)))
         self.start = float(whole[len(side) // 2, len(side) // 2])
+        short = lambda a: np.std((a - gaussian_filter(a, 8))[8:-8, 8:-8])
+        expected = self.typical * self._noise_sum(side, side, 1.0, self.waves, "relief")
+        self.calm = float(np.clip(short(whole) / short(expected), 0.1, 10))
 
     def _elevation(self, x, y, dx):
         """Global elevation model in the resolution that suits the grid spacing."""
@@ -130,20 +135,30 @@ class World:
         return hirise.heights(self.product, *mola.to_degrees(u, v, self.lon, self.lat), dx)
 
     @cached_property
-    def _offset(self):
-        """How much higher the HiRISE model lies than the global one, continued beyond its edges so that both meet without a step."""
+    def _measured(self):
+        """The HiRISE model on a coarse grid that reaches beyond its edges, and how far inside them a point lies (m)."""
         _, west, south, east, north = next(f for f in hirise.catalog() if f[0] == self.product)
         degree, reach = np.radians(mola.RADIUS), 2.5 * FADE
         wide = degree * np.cos(np.radians(min(abs(south), abs(north))))
         x, y = (_around(np.array(ends), JOIN, int(reach / JOIN)) for ends in (((west - self.lon) * wide, (east - self.lon) * wide), ((south - self.lat) * degree, (north - self.lat) * degree)))
-        gap = self._model(x, y, JOIN)
-        known, (u, v) = ~np.isnan(gap), np.meshgrid(x, y)
+        z = self._model(x, y, JOIN)
+        parts, _ = label(np.isnan(z))
+        return x, y, z, Smoothed(x, y, JOIN, dict(depth=distance_transform_edt(parts != parts[0, 0]) * JOIN))
+
+    @cached_property
+    def _offset(self):
+        """How much higher the HiRISE model lies than the global one and how much rougher it is than expected.
+
+        Both are continued beyond its edges, so that the models meet without a step.
+        """
+        x, y, gap, _ = self._measured
+        gap, known, (u, v) = gap.copy(), ~np.isnan(gap), np.meshgrid(x, y)
         gap[known] -= self._elevation(u[known], v[known], NODE)
         away, near = distance_transform_edt(~known, return_indices=True)
         gap = gap[tuple(near)]
-        far = smoothstep(away * JOIN / 400)
+        far, fade = smoothstep(away * JOIN / 400), np.exp(-(away * JOIN / FADE)**2)
         gap = (1 - far) * gap + far * gaussian_filter(gap, 200 / JOIN)
-        return Smoothed(x, y, JOIN, dict(offset=self.shift + (gap - self.shift) * np.exp(-(away * JOIN / FADE)**2)))
+        return Smoothed(x, y, JOIN, dict(offset=self.shift + (gap - self.shift) * fade, rough=self.calm**fade))
 
     def _noise_sum(self, x, y, dx, waves, name):
         shown = [(spacing, h) for spacing, h in waves if spacing >= 1.5 * dx]
@@ -166,22 +181,25 @@ class World:
         gx, gy = _around(x, step, pad), _around(y, step, pad)
         real = self._model(gx, gy, step)
         gaps = np.isnan(real)
-        if gaps.any():
+        depth = self._measured[3].grid("depth", x, y)
+        share = smoothstep((depth + BORDER * (0.25 * smooth(self.key, "border", x, y, 260.0, 4) - 0.4)) / BORDER)
+        # the terrain at the origin stays measured even if it lies close to the edge
+        share = np.maximum(share, smoothstep((1.5 * self.half + JOIN - np.hypot(x[None, :], y[:, None])) / JOIN))
+        if gaps.any() or share.min() < 1:
             z, rough = self._estimate(x, y, dx)
-            z, rough = z + rough * waves, rough / self.typical
+            z = z + rough * waves + landforms.craters(x, y, self.craters(x, y, 2 * dx))[0]
+            rough = rough / self.typical
         if gaps.all():
             return z, rough, np.zeros_like(z)
-        share = np.ones_like(real)
+        v, u = (y - gy[0]) / step, (x - gx[0]) / step
         if gaps.any():
-            away, near = distance_transform_edt(~gaps, return_indices=True)
-            nearest = distance_transform_edt(gaps, return_distances=False, return_indices=True)
-            real, share = real[tuple(nearest)], smoothstep((away * step - 1) / EDGE)
+            away, nearest = distance_transform_edt(~gaps), distance_transform_edt(gaps, return_distances=False, return_indices=True)
+            real = real[tuple(nearest)]
+            share = share * np.clip(resample(smoothstep((away * step - 1) / EDGE), v, u), 0, 1)
         if dx < 2:
             real = gaussian_filter(real, relief.SMOOTH / step, truncate=3)
-        v, u = (y - gy[0]) / step, (x - gx[0]) / step
         real = resample(real, v, u) - self.start + self._noise_sum(x, y, dx, self.fine, "detail")
-        share = np.clip(resample(share, v, u), 0, 1)
-        if not gaps.any():
+        if share.min() == 1:
             return real, 1.0, share
         return share * real + (1 - share) * z, share + (1 - share) * rough, share
 
@@ -192,23 +210,32 @@ class World:
         north, east = np.gradient(z, step)
         rough = self.law(np.hypot(north, east))
         v, u = (y - gy[0]) / step, (x - gx[0]) / step
-        shift = 0 if self.s.estimated else self._offset.grid("offset", x, y)
-        return resample(z, v, u) + shift - self.start, resample(rough, v, u)
+        z, rough = resample(z, v, u) - self.start, resample(rough, v, u)
+        return (z, rough) if self.s.estimated else (z + self._offset.grid("offset", x, y), rough * self._offset.grid("rough", x, y))
 
     # landforms
 
-    def _crater_cell(self, i, j):
-        r = rng(self.key, "craters", i, j)
-        t = landforms.draw_craters(CRATER_CELL**2, self.s.craters, self.s.crater_wear, r)
-        return np.c_[(j + r.uniform(size=len(t))) * CRATER_CELL, (i + r.uniform(size=len(t))) * CRATER_CELL, t]
+    @property
+    def _scattered(self):
+        """Around a HiRISE model the craters belong to the estimated ground, see base."""
+        return self.product is None or self.s.estimated
+
+    def _crater_cell(self, k, i, j):
+        size, name = CRATER_CELL * 2**k, "craters" if k == 0 else f"craters {k}"
+        r = rng(self.key, name, i, j)
+        t = landforms.draw_craters(size**2, self.crater_rate, self.asked.crater_wear, r, *CRATERS[k:k + 2])
+        return np.c_[(j + r.uniform(size=len(t))) * size, (i + r.uniform(size=len(t))) * size, t]
 
     def craters(self, x, y, smallest=0):
         """All craters that reach into a window."""
-        reach = 1.3 * LARGEST
-        if self.s.craters == 0 or smallest > LARGEST:
-            return np.array(self.big).reshape(-1, 15)
-        i, j = (range(int((v[0] - reach) // CRATER_CELL), int((v[-1] + reach) // CRATER_CELL) + 1) for v in (y, x))
-        t = np.concatenate([self._crater_cell(a, b) for a in i for b in j] + [np.array(self.big).reshape(-1, 15)])
+        found = [np.array(self.big).reshape(-1, 15)]
+        for k, largest in enumerate(CRATERS[1:] if self.crater_rate else ()):
+            if smallest > largest:
+                continue
+            size, reach = CRATER_CELL * 2**k, 1.3 * largest
+            i, j = (range(int((v[0] - reach) // size), int((v[-1] + reach) // size) + 1) for v in (y, x))
+            found += [self._crater_cell(k, a, b) for a in i for b in j]
+        t = np.concatenate(found)
         r = 1.3 * t[:, 2]
         return t[(t[:, 2] >= smallest) & (t[:, 0] > x[0] - r) & (t[:, 0] < x[-1] + r) & (t[:, 1] > y[0] - r) & (t[:, 1] < y[-1] + r)]
 
@@ -231,7 +258,7 @@ class World:
         noise = lambda name, wavelength, octaves=1: smooth(self.key, name, x, y, wavelength, octaves)
         base, rough, share = self.base(x, y, dx)
         bed, step = landforms.ledges(base, blur("low", base, 3.0), s.ledge * (0.4 + 1.2 * s.hazards), s.hazards, self.phase, noise)
-        dz, rim = landforms.craters(x, y, self.craters(x, y, 2 * dx))
+        dz, rim = landforms.craters(x, y, self.craters(x, y, 2 * dx)) if self._scattered else (0, np.zeros_like(base))
         bed = bed + dz
         mean = blur("cover", bed, 2.5)
         cover = mean + self._level("cover", bed - mean, 1 - s.bedrock, middle, rough)
@@ -327,7 +354,7 @@ class World:
         groups, soft = [], np.zeros((len(y), len(x)), bool)
         if plain:
             ground, _, share = self.base(x, y, dx)
-            if self.s.craters or self.big:
+            if self._scattered:
                 ground = ground + landforms.craters(x, y, self.craters(x, y, 3 * dx))[0]
             material = np.full(ground.shape, REGOLITH, np.uint8)
         else:

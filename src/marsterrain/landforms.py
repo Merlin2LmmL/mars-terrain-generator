@@ -72,7 +72,7 @@ def slabs(bed, x, y, size, key, where, noise, flat):
 
 def draw_craters(area, per_hectare, wear, rng, dmin=3.0, dmax=45.0):
     """Diameter, wear and eleven numbers for the outline of the craters on an area in m2. Diameters follow N(>D) ~ D^-2."""
-    count = rng.poisson(per_hectare * area / 1e4 * (dmin / 5)**-2)
+    count = rng.poisson(per_hectare * area / 1e4 * ((dmin / 5)**-2 - (dmax / 5)**-2))
     d = dmin / np.sqrt(rng.uniform((dmin / dmax)**2, 1, count))
     return np.c_[d, rng.beta(1 + 6 * wear, 1 + 6 * (1 - wear), count), rng.uniform(size=(count, 11))]
 
