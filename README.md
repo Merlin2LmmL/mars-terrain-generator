@@ -6,6 +6,8 @@ Web version: https://merlin2lmml.github.io/mars-terrain-generator/
 
 ![Web interface](docs/images/ui.jpg)
 
+![Choosing a place on Mars](docs/images/globe.jpg)
+
 ## Installation
 
 Python 3.10 or newer.
@@ -27,7 +29,7 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/mars-terrain batch --count 1000 --task --out runs
 ```
 
-`ui` opens the web interface locally. Presets are `mixed`, `plain`, `slabs`, `dunes`, `crater` and `boulders`.
+`ui` opens the web interface locally. Real places are chosen there on a globe or a flat map that shows images, elevation, slope, rock abundance, thermal inertia, dust cover index and albedo. Presets are `mixed`, `plain`, `slabs`, `dunes`, `crater` and `boulders`.
 `--task` adds start, goal and safe path. Terrains without a safe path or with a free straight line are then rejected and the next variant of the seed is used.
 All options with ranges, defaults and sources are listed in [docs/parameters.md](docs/parameters.md).
 The same version, seed and options produce the same terrain. The address of the web version contains them and can be shared as a link.
@@ -92,7 +94,18 @@ Sizes and masses are taken from the Gazebo model, the spring rate from the dampe
 
 See [CITATION.cff](CITATION.cff). Sources of the individual parameters are listed in the report of each terrain.
 
-HiRISE elevation models: NASA/JPL/University of Arizona/USGS, [doi:10.5066/P9VQTS7V](https://doi.org/10.5066/P9VQTS7V). Global elevation model: [Fergason et al. (2018)](https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m). Map: NASA/JPL Mars Trek.
+HiRISE elevation models: NASA/JPL/University of Arizona/USGS, [doi:10.5066/P9VQTS7V](https://doi.org/10.5066/P9VQTS7V). Global elevation model: [Fergason et al. (2018)](https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m). 
+
+| Map | Source |
+|---|---|
+| Elevation, slope | MOLA, [Smith et al. (2001)](https://doi.org/10.1029/2000JE001364) |
+| Rock abundance | TES, [Nowicki and Christensen (2007)](https://doi.org/10.1029/2006JE002798) |
+| Thermal inertia, albedo | TES, [Christensen et al. (2001)](https://doi.org/10.1029/2000JE001370) |
+| Dust cover index | TES, [Ruff and Christensen (2002)](https://doi.org/10.1029/2001JE001580) |
+| Images | Viking: NASA/JPL Mars Trek. THEMIS, shaded relief: NASA/JPL/ASU, USGS |
+| Names | [Gazetteer of Planetary Nomenclature](https://planetarynames.wr.usgs.gov), IAU and USGS |
+
+The numeric maps were obtained from the [Mars Space Flight Facility](https://www.mars.asu.edu/data/), Arizona State University.
 
 ## License
 
