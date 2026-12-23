@@ -3,13 +3,15 @@
 Mars-like terrain for testing rover navigation and SLAM in simulation. Every terrain comes with a **truth map**: which spots
 a given rover can cross, which are risky, which are impassable, and why. Each one also comes with a start, a goal and a known safe path.
 
+**[Try it in your browser](https://merlin2lmml.github.io/mars-terrain-generator/)**, no installation needed. The same seed gives the same terrain there as on your computer.
+
 ![Rover view of a generated terrain](docs/images/rover.jpg)
 
 | Colours | Truth map |
 |---|---|
 | ![Terrain from above](docs/images/view.jpg) | ![Truth map](docs/images/classes.jpg) |
 
-*Green: safe. Yellow: risky. Red: impassable.*
+*Green: safe. Yellow: risky. Red: impassable. The white line in the web view is the shortest safe path, computed from the whole map. The rover does not know it, it is the yardstick for its own route.*
 
 ## What makes it realistic
 
@@ -64,6 +66,18 @@ Presets: `mixed`, `plain`, `slabs`, `dunes`, `crater`, `boulders`.
 | `report.json`, `report.md` | all settings, sources, assumptions, task and path |
 
 `python scripts/check_gazebo.py my_terrain` loads a terrain in Gazebo and compares a LiDAR scan with the truth map.
+
+## How accurate is it
+
+| Part | Status |
+|---|---|
+| Hills and slopes from 4 m on Mars | tested against real windows that were not used for fitting |
+| Single hills and hollows | too even: real terrain more often has one that stands out (see skewness in the tests) |
+| Number and size of rocks | published law, not measured again here |
+| Rock shape, ledges, ripple height | plausible, mostly assumptions, not yet compared with data from the ground |
+| Hazard classes | follow exactly from the terrain and the rover limits you set |
+
+The terrains are typical for Mars, but they are not real places.
 
 ## Limits
 

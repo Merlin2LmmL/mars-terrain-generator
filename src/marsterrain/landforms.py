@@ -3,6 +3,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
+from . import relief
 from .relief import smooth_noise
 
 
@@ -50,7 +51,7 @@ def slabs(bed, res, size, rng, where):
     wx, wy = warp * smooth_noise(n, res, 5 * size, rng, 2), warp * smooth_noise(n, res, 5 * size, rng, 2)
     iy, ix = np.nonzero(where)
     p = np.c_[iy * res + wy[iy, ix], ix * res + wx[iy, ix]]
-    d, i = cKDTree(g).query(p, k=2, workers=-1)
+    d, i = cKDTree(g).query(p, k=2, workers=relief.WORKERS)
     near = i[:, 0]
     offset = rng.normal(0, 0.035, len(g))
     at = np.clip((g / res).round().astype(int), 0, n - 1)

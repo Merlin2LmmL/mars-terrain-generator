@@ -8,12 +8,14 @@ button, select, input { font: inherit; color: inherit; }
 button { border: 0; border-radius: 7px; padding: 8px 14px; background: var(--rust); color: #fff; cursor: pointer; }
 button:hover { filter: brightness(1.08); }
 button:disabled { opacity: .45; cursor: default; }
-button.quiet { background: none; color: var(--soft); padding: 4px 8px; }
+button.quiet { background: none; color: var(--soft); padding: 4px; }
 :focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 
 aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
 aside header { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 18px; }
-h1 { font-size: 15px; font-weight: 650; margin: 0; }
+aside header a { margin-left: auto; padding: 4px; color: var(--soft); text-decoration: none; }
+aside header a:hover { text-decoration: underline; }
+h1 { font-size: 14px; font-weight: 650; margin: 0; white-space: nowrap; }
 #controls { flex: 1; overflow-y: auto; padding: 4px 18px 18px; }
 aside footer { padding: 12px 18px 16px; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .pick, .seed { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
@@ -44,10 +46,14 @@ main { position: relative; min-width: 0; overflow: hidden; background: #c2ab8a; 
 #tabs { position: absolute; top: 14px; left: 14px; display: flex; padding: 3px; border-radius: 9px; background: var(--card); }
 #tabs button { background: none; color: var(--soft); padding: 5px 12px; }
 #tabs button.on { background: var(--rust); color: #fff; }
-#legend { position: absolute; top: 60px; left: 14px; padding: 6px 12px; border-radius: 9px; background: var(--card); font-size: 13px; }
-#legend[hidden] { display: none; }
+#legend { position: absolute; top: 60px; left: 14px; display: grid; justify-items: start; gap: 6px; font-size: 13px; }
+#legend div { padding: 6px 12px; border-radius: 9px; background: var(--card); }
+#legend div[hidden] { display: none; }
 #legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin: 0 6px 0 10px; vertical-align: -1px; }
 #legend i:first-child { margin-left: 0; }
+#legend .start, #legend .goal { border-radius: 50%; }
+.start { background: #2f7fb8; } .goal { background: #c23b22; }
+#legend .line { width: 20px; height: 5px; background: #fdf6e8; border: 1px solid #a3927c; vertical-align: 2px; }
 .safe { background: #569660; } .risky { background: #e2b246; } .bad { background: #c4463c; }
 #note { position: absolute; top: 14px; right: 14px; max-width: 46%; padding: 7px 13px; border-radius: 9px; background: var(--card); overflow-wrap: anywhere; }
 #note:empty { display: none; }

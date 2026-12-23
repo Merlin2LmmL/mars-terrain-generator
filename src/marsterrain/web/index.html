@@ -11,6 +11,7 @@
 <aside>
   <header>
     <h1>Mars Terrain Generator</h1>
+    <a href="https://github.com/Merlin2LmmL/mars-terrain-generator" target="_blank" rel="noreferrer">GitHub</a>
     <button id="lang" class="quiet"></button>
   </header>
   <div id="controls">
@@ -30,7 +31,10 @@
     <button data-view="natural" data-t="natural" class="on"></button>
     <button data-view="hazards" data-t="hazards"></button>
   </div>
-  <div id="legend" hidden><i class="safe"></i><span data-t="safe"></span><i class="risky"></i><span data-t="risky"></span><i class="bad"></i><span data-t="impassable"></span></div>
+  <div id="legend">
+    <div id="route" hidden><i class="start"></i><span data-t="start"></span><i class="goal"></i><span data-t="goal"></span><i class="line"></i><span data-t="route"></span></div>
+    <div id="classes" hidden><i class="safe"></i><span data-t="safe"></span><i class="risky"></i><span data-t="risky"></span><i class="bad"></i><span data-t="impassable"></span></div>
+  </div>
   <div id="note" role="status"></div>
   <section id="bar">
     <dl id="facts"></dl>

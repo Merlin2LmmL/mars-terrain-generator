@@ -1,19 +1,21 @@
+import io
 import json
 import threading
 import urllib.error
 import urllib.request
+import zipfile
 from http.server import ThreadingHTTPServer
 
 import numpy as np
 import pytest
 
-from marsterrain import server
+from marsterrain import app, server
 from marsterrain.params import Settings
 
 
 @pytest.fixture
 def ask(tmp_path):
-    handler = type("H", (server.Handler,), dict(app=server.App(tmp_path, "mars")))
+    handler = type("H", (server.Handler,), dict(app=app.App(tmp_path, "mars")))
     s = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
@@ -38,6 +40,14 @@ def test_make_look_and_export(ask, tmp_path):
         assert ask(f"/api/terrain/{made['id']}/{name}.png")[:4] == b"\x89PNG"
     out = ask("/api/export", dict(id=made["id"], world_name="dbg_world"))
     assert 'world name="dbg_world"' in open(out["folder"] + "/world.sdf").read()
+
+
+def test_archive(tmp_path):
+    engine = app.App(tmp_path, "mars")
+    data = engine.archive(engine.make(dict(size=8, res=0.04), False)["id"], "dbg_world")
+    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+    assert any(n.endswith("/world.sdf") for n in names) and any(n.endswith("/meshes/terrain.glb") for n in names)
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize("settings", [dict(size=1e6), dict(nonsense=1), dict(rocks="many")])

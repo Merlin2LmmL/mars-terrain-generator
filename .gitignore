@@ -3,4 +3,5 @@ __pycache__/
 *.egg-info/
 cache/
 out/
+site/
 .pytest_cache/

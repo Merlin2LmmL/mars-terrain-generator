@@ -219,11 +219,11 @@ def surface_parts(t, v, f, uv, rv, rf):
     return parts
 
 
-def export(t, folder, world_name="mars", gravity=EARTH, support_grid=0.4, light=False, obj=False):
+def export(t, folder, world_name="mars", gravity=EARTH, support_grid=0.4, light=False, obj=False, nodes=MAX_NODES):
     """Writes all files. light=True leaves out pictures and tables, for large batches. obj=True adds a text mesh (slow)."""
     out = Path(folder)
     (out / "meshes").mkdir(parents=True, exist_ok=True)
-    v, f, uv, soft, error = ground_mesh(t)
+    v, f, uv, soft, error = ground_mesh(t, nodes)
     rv, rf = rock_mesh(t)
     parts = {"firm": (v, f[~soft]), "soft": (v, f[soft]), "rocks": (rv, rf)}
     parts = {k: p for k, p in parts.items() if len(p[1])}

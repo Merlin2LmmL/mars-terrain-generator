@@ -3,17 +3,22 @@ const WORDS = {
     impassable: 'unpassierbar', export: 'Exportieren', world: 'Weltname', gravity: 'Marsschwerkraft', write: 'Dateien schreiben', dice: 'Neuer Seed', other: 'English',
     path: 'Sicherer Weg', direct: 'Luftlinie', rocks: 'Steine', relief: 'Höhenunterschied', real: 'Wie echtes Gelände', yes: 'ja', partly: (a, b) => `${a} von ${b} Größen`,
     preview: 'Grobe Vorschau, Gefahren wirken größer. Genau wird es mit „Erzeugen“.', working: 'Wird berechnet …', nopath: 'Kein sicherer Weg gefunden. Weniger Gefahren oder größere Fläche wählen.',
-    saved: 'Gespeichert in ', writing: 'Dateien werden geschrieben …', assumption: 'Annahme, keine Messung.', source: 'Quelle', reset: 'Zurücksetzen', offline: 'Keine Verbindung zum Programm.' },
+    saved: 'Gespeichert in ', writing: 'Dateien werden geschrieben …', assumption: 'Annahme, keine Messung.', source: 'Quelle', reset: 'Zurücksetzen', offline: 'Keine Verbindung zum Programm.', start: 'Start', goal: 'Ziel', route: 'sicherer Weg',
+    pathhelp: 'Kürzester sicherer Weg, berechnet mit der ganzen Karte. Der Rover kennt ihn nicht, er dient zum Vergleich.',
+    loading: 'Rechenprogramm wird geladen, nur beim ersten Mal …', slow: 'Wird in deinem Browser berechnet, das dauert etwas …', packed: 'Heruntergeladen: ' },
   en: { preset: 'Preset', region: 'Based on', more: 'More settings', make: 'Generate', natural: 'Natural', hazards: 'Hazards', safe: 'safe', risky: 'risky',
     impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Write files', dice: 'New seed', other: 'Deutsch',
     path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Like real terrain', yes: 'yes', partly: (a, b) => `${a} of ${b} scales`,
     preview: 'Rough preview, hazards look larger. Press "Generate" for the exact terrain.', working: 'Computing …', nopath: 'No safe path found. Choose fewer hazards or a larger area.',
-    saved: 'Saved in ', writing: 'Writing files …', assumption: 'Assumption, not measured.', source: 'Source', reset: 'Reset', offline: 'No connection to the program.' },
+    saved: 'Saved in ', writing: 'Writing files …', assumption: 'Assumption, not measured.', source: 'Source', reset: 'Reset', offline: 'No connection to the program.', start: 'start', goal: 'goal', route: 'safe path',
+    pathhelp: 'Shortest safe path, computed from the whole map. The rover does not know it, it is there for comparison.',
+    loading: 'Loading the generator, only the first time …', slow: 'Computing in your browser, this takes a while …', packed: 'Downloaded: ' },
 }
 const $ = id => document.getElementById(id)
 let lang = localStorage.lang || (navigator.language.startsWith('de') ? 'de' : 'en')
 let info, values, base, current = null, view = 'natural'
 const t = key => WORDS[lang][key]
+const SITE = document.documentElement.dataset.engine === 'browser'      // set by scripts/build_site.py
 const num = (v, digits = 1) => v.toLocaleString(lang, { maximumFractionDigits: digits })
 
 // ---------- settings ----------
@@ -61,6 +66,7 @@ function build() {
   document.documentElement.lang = lang
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t) })
   $('dice').title = t('dice')
+  $('route').title = t('pathhelp')
   $('lang').textContent = t('other')
   const preset = $('preset').value || 'mixed', open = [...document.querySelectorAll('#groups details[open]')].map(d => d.dataset.group)
   $('preset').replaceChildren(...Object.entries(info.presets).map(([k, p]) => new Option(p[lang], k)))
@@ -93,7 +99,45 @@ $('seed').onchange = () => { values.seed = Math.max(0, Math.floor(+$('seed').val
 $('dice').onclick = () => { values.seed = Math.floor(Math.random() * 1e6); $('seed').value = values.seed; preview() }
 $('lang').onclick = () => { lang = localStorage.lang = lang === 'de' ? 'en' : 'de'; build(); say(current?.preview ? t('preview') : '') }
 
-// ---------- server ----------
+// ---------- generator: local server or Python in the browser ----------
+
+let worker, calls = 0, loaded = false
+const waiting = new Map()
+function python(name, ...args) {
+  if (!worker) {
+    worker = new Worker('worker.js', { type: 'module' })
+    worker.onmessage = ({ data }) => { loaded = true; waiting.get(data.id)(data.result); waiting.delete(data.id) }
+    worker.onerror = () => { waiting.forEach(done => done({ error: t('offline') })); waiting.clear(); worker = null }
+  }
+  return new Promise((done, fail) => {
+    waiting.set(++calls, r => r.error ? fail(Error(r.error)) : done(r))
+    worker.postMessage({ id: calls, name, args })
+  })
+}
+const get = async path => { const r = await fetch(path); if (!r.ok) throw Error(t('offline')); return r }
+
+const engine = SITE ? {
+  settings: async () => (await get('settings.json')).json(),
+  first: async () => (await get('start/made.json')).json(),
+  make: (settings, rough) => python('make', settings, rough),
+  mesh: async id => id === 'start' ? (await get('start/mesh')).arrayBuffer() : (await python('mesh', id)).buffer,
+  picture: async (id, name) => id === 'start' ? `start/${name}.png` : URL.createObjectURL(new Blob([await python('picture', id, name)], { type: 'image/png' })),
+  save: async (id, world, gravity) => {
+    if (id === 'start') id = (await python('make', values, false)).id
+    const link = document.createElement('a'), name = `mars-terrain-seed${values.seed}.zip`
+    link.href = URL.createObjectURL(new Blob([await python('archive', id, world, gravity)], { type: 'application/zip' }))
+    link.download = name
+    link.click()
+    return t('packed') + name
+  },
+} : {
+  settings: async () => (await get('/api/settings')).json(),
+  first: () => ask('/api/terrain', { settings: values }),
+  make: (settings, rough) => ask('/api/terrain', { settings, preview: rough }),
+  mesh: async id => (await get(`/api/terrain/${id}/mesh`)).arrayBuffer(),
+  picture: async (id, name) => `/api/terrain/${id}/${name}.png`,
+  save: async (id, world, gravity) => t('saved') + (await ask('/api/export', { id, world_name: world, mars_gravity: gravity })).folder,
+}
 
 async function ask(path, body) {
   let r
@@ -107,15 +151,15 @@ function say(text, error = false) { $('note').textContent = text; $('note').clas
 
 let timer, running = false, next = null
 function preview() { clearTimeout(timer); timer = setTimeout(() => make(true), 250) }
-async function make(rough) {
+async function make(rough, first = false) {
   clearTimeout(timer)
   if (running) { next = { rough }; return }
   running = true
   $('make').disabled = !rough
   $('export').disabled = true
-  say(t('working'))
+  say(t(!SITE || first ? 'working' : loaded ? 'slow' : 'loading'))
   try {
-    const made = await ask('/api/terrain', { settings: values, preview: rough })
+    const made = await (first ? engine.first() : engine.make(values, rough))
     await show(made)
     say(rough ? t('preview') : made.info.task_ok ? '' : t('nopath'), !rough && !made.info.task_ok)
   } catch (e) { say(e.message, true) }
@@ -131,7 +175,7 @@ $('options').onsubmit = async e => {
   $('options').hidden = true
   $('export').disabled = true
   say(t('writing'))
-  try { say(t('saved') + (await ask('/api/export', { id: current.id, world_name: $('world').value, mars_gravity: $('gravity').checked })).folder) } catch (err) { say(err.message, true) }
+  try { say(await engine.save(current.id, $('world').value, $('gravity').checked)) } catch (err) { say(err.message, true) }
   $('export').disabled = false
 }
 
@@ -186,8 +230,10 @@ function resize() {
 }
 new ResizeObserver(resize).observe($('view').parentElement)
 
-function texture(name) {
-  return new Promise((done, fail) => new THREE.TextureLoader().load(`/api/terrain/${current.id}/${name}.png`, x => {
+async function texture(name) {
+  const url = await engine.picture(current.id, name)
+  return new Promise((done, fail) => new THREE.TextureLoader().load(url, x => {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
     x.encoding = THREE.sRGBEncoding
     x.anisotropy = 8
     done(x)
@@ -196,7 +242,7 @@ function texture(name) {
 
 async function show(made) {
   current = made
-  const [buffer, colour] = await Promise.all([fetch(`/api/terrain/${made.id}/mesh`).then(r => r.arrayBuffer()), texture(view)])
+  const [buffer, colour] = await Promise.all([engine.mesh(made.id), texture(view)])
   const data = new Float32Array(buffer), n = data[0], step = data[1], half = (n - 1) * step / 2, z = data.subarray(3, 3 + n * n)
   const ground = new THREE.PlaneGeometry(2 * half, 2 * half, n - 1, n - 1), p = ground.attributes.position.array
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) p[3 * (i * n + j) + 2] = z[(n - 1 - i) * n + j]      // the plane starts at the top row
@@ -237,6 +283,7 @@ async function show(made) {
     framed = half
   }
   $('export').disabled = made.preview
+  $('route').hidden = !made.task
   facts()
   draw()
 }
@@ -245,7 +292,7 @@ function route(task, big) {
   const line = new THREE.CatmullRomCurve3(task.path.filter((_, i) => i % 3 === 0 || i === task.path.length - 1).map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.06)))
   const tube = new THREE.Mesh(new THREE.TubeGeometry(line, task.path.length, 0.04 * big, 6), new THREE.MeshBasicMaterial({ color: 0xfdf6e8 }))
   const pin = (at, colour) => {
-    const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: colour })
+    const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).convertSRGBToLinear() })
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.6), m), ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 14), m)
     pole.rotation.x = Math.PI / 2
     pole.position.z = 0.8
@@ -259,14 +306,14 @@ function route(task, big) {
   rover.position.set(task.start.x, task.start.y, task.start.z + values.wheel + 0.06)
   rover.rotation.z = task.start.yaw
   rover.castShadow = true
-  return [tube, pin(task.start, 0x2f7fb8), pin(task.goal, 0xad4a24), rover]
+  return [tube, pin(task.start, 0x2f7fb8), pin(task.goal, 0xc23b22), rover]
 }
 
 $('tabs').onclick = async e => {
   if (!e.target.dataset.view) return
   view = e.target.dataset.view
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b === e.target))
-  $('legend').hidden = view !== 'hazards'
+  $('classes').hidden = view !== 'hazards'
   if (!model) return
   const old = model.land.material.map
   model.land.material.map = await texture(view)
@@ -274,11 +321,11 @@ $('tabs').onclick = async e => {
   draw()
 }
 
-fetch('/api/settings').then(r => r.json()).then(data => {
+engine.settings().then(data => {
   info = data
   base = { ...info.defaults }
   values = { ...base }
   build()
   resize()
-  make(false)
+  make(false, true)
 }).catch(() => say(t('offline'), true))

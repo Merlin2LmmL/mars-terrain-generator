@@ -23,7 +23,7 @@ def sample_diameters(k, area, dmin, dmax, rng, bins=60):
     mid = np.sqrt(edges[1:] * edges[:-1])
     share = covered_share(k, edges[:-1]) - covered_share(k, edges[1:])
     counts = rng.poisson(share * area / (np.pi / 4 * mid**2))
-    d = np.repeat(edges[:-1], counts) * (edges[1] / edges[0])**rng.uniform(size=counts.sum())
+    d = np.repeat(edges[:-1], counts.astype(np.intp)) * (edges[1] / edges[0])**rng.uniform(size=counts.sum())
     return np.sort(d)[::-1]
 
 

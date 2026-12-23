@@ -25,6 +25,7 @@ def draw_spectrum(region, rng, components=3):
     logp = np.log([w["psd"] for w in ref["windows"] if not w["held_out"]])
     mean = logp.mean(0)
     _, s, vt = np.linalg.svd(logp - mean, full_matrices=False)
+    vt = vt * np.sign(vt[np.arange(len(vt)), np.abs(vt).argmax(1)])[:, None]     # the sign depends on the maths library otherwise
     s = s[:components] / np.sqrt(len(logp) - 1)
     draw = np.clip(rng.standard_normal(components), -2, 2)
     p = np.exp(mean + (draw * s) @ vt[:components])
