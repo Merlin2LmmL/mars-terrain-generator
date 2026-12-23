@@ -12,6 +12,10 @@ BASE = "https://astrogeo-ard.s3-us-west-2.amazonaws.com/mars/mro/hirise/controll
 CACHE = Path(os.environ.get("MARS_TERRAIN_CACHE", Path.home() / ".cache" / "mars-terrain"))
 GRID = {"A": 0.25, "B": 0.5, "C": 1.0, "D": 2.0}   # fifth letter of the product name
 
+for key, value in dict(GDAL_HTTP_TIMEOUT="300", GDAL_HTTP_CONNECTTIMEOUT="10", GDAL_HTTP_LOW_SPEED_TIME="30", GDAL_HTTP_LOW_SPEED_LIMIT="1000",
+                       GDAL_HTTP_MAX_RETRY="6", GDAL_HTTP_RETRY_DELAY="1", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR").items():
+    os.environ.setdefault(key, value)
+
 _urls = {}
 
 
@@ -65,8 +69,14 @@ def clean(a):
 
 
 def read_window(ds, col, row, size):
+    """Square window in metres, kept on disk so that nothing is downloaded twice."""
     from rasterio.windows import Window
-    return clean(ds.read(1, window=Window(col, row, size, size), masked=True))
+    path = CACHE / "windows" / f"{Path(ds.name).stem}_{col}_{row}_{size}.npy"
+    if not path.exists():
+        z = clean(ds.read(1, window=Window(col, row, size, size), masked=True))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(path, z.astype("float32"))
+    return np.load(path).astype(float)
 
 
 def random_windows(product, size_m, count, rng, tries=8):

@@ -17,11 +17,16 @@ def slopes_deg(z, res):
     return np.degrees(np.arctan(np.hypot(gx, gy)))
 
 
-def detrend(z):
+def plane(z):
+    """Best fitting plane and its gradient per cell along x and y."""
     y, x = np.indices(z.shape)
     a = np.c_[x.ravel(), y.ravel(), np.ones(z.size)]
     coef, *_ = np.linalg.lstsq(a, z.ravel(), rcond=None)
-    return z - (a @ coef).reshape(z.shape)
+    return (a @ coef).reshape(z.shape), coef[:2]
+
+
+def detrend(z):
+    return z - plane(z)[0]
 
 
 def psd_bins(size, fmax, n=14):
