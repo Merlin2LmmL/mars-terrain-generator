@@ -3,14 +3,24 @@ const WORDS = {
     impassable: 'unpassierbar', export: 'Exportieren', world: 'Weltname', gravity: 'Marsschwerkraft', write: 'Dateien schreiben', dice: 'Neuer Seed', other: 'English',
     path: 'Sicherer Weg', direct: 'Luftlinie', rocks: 'Steine', relief: 'Höhenunterschied', real: 'Wie echtes Gelände', yes: 'ja', partly: (a, b) => `${a} von ${b} Größen`,
     preview: 'Grobe Vorschau, Gefahren wirken größer. Genau wird es mit „Erzeugen“.', working: 'Wird berechnet …', nopath: 'Kein sicherer Weg gefunden. Weniger Gefahren oder größere Fläche wählen.',
-    saved: 'Gespeichert in ', writing: 'Dateien werden geschrieben …', assumption: 'Annahme, keine Messung.', source: 'Quelle', reset: 'Zurücksetzen', offline: 'Keine Verbindung zum Programm.', start: 'Start', goal: 'Ziel', route: 'sicherer Weg',
+    saved: 'Gespeichert in ', writing: 'Dateien werden geschrieben …', assumption: 'Annahme, keine Messung.', source: 'Quelle', reset: 'Zurücksetzen', offline: 'Keine Verbindung zum Programm.', start: 'Start', goal: 'Ziel', route: 'sicherer Weg', testdrive: 'Testfahrt', made: 'Generiert', realplace: 'Echter Ort', onmap: 'Auf der Karte wählen', random: 'Zufällig', useplace: 'Diesen Ort nehmen', close: 'Schließen',
+    loadmodel: 'Höhenmodell wird geladen …', known: 'Bekannte Orte', pickarea: 'Orange Fläche anklicken: Dort gibt es echte Höhendaten.', east: 'O', searching: 'Suche einen Ort …',
+    nodata: 'Hier fehlen Höhendaten. Bitte einen anderen Punkt wählen.', measured: 'Große Form', frommars: 'gemessen', camera: 'Kamera', again: 'Neu starten', stop: 'Beenden',
+    keys: 'W A S D oder Pfeiltasten: fahren · C: Kamera · R: neu · Esc: Ende', driven: 'Gefahren', tilt: 'Neigung', underground: 'Untergrund',
+    arrived: (a, b) => `Ziel erreicht: ${a} m gefahren, sicherer Weg ${b} m`, drive_slip: 'Weicher Sand, die Räder drehen durch', drive_high: 'Stufe zu hoch',
+    drive_deep: 'Kante zu tief', drive_edge: 'Rand des Geländes', drive_steep: 'Zu steil, der Rover rutscht', drive_tipped: 'Umgekippt',
     pathhelp: 'Kürzester sicherer Weg, berechnet mit der ganzen Karte. Der Rover kennt ihn nicht, er dient zum Vergleich.',
     loading: 'Rechenprogramm wird geladen, nur beim ersten Mal …', slow: 'Wird in deinem Browser berechnet, das dauert etwas …', packed: 'Heruntergeladen: ' },
   en: { preset: 'Preset', region: 'Based on', more: 'More settings', make: 'Generate', natural: 'Natural', hazards: 'Hazards', safe: 'safe', risky: 'risky',
     impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Write files', dice: 'New seed', other: 'Deutsch',
     path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Like real terrain', yes: 'yes', partly: (a, b) => `${a} of ${b} scales`,
     preview: 'Rough preview, hazards look larger. Press "Generate" for the exact terrain.', working: 'Computing …', nopath: 'No safe path found. Choose fewer hazards or a larger area.',
-    saved: 'Saved in ', writing: 'Writing files …', assumption: 'Assumption, not measured.', source: 'Source', reset: 'Reset', offline: 'No connection to the program.', start: 'start', goal: 'goal', route: 'safe path',
+    saved: 'Saved in ', writing: 'Writing files …', assumption: 'Assumption, not measured.', source: 'Source', reset: 'Reset', offline: 'No connection to the program.', start: 'start', goal: 'goal', route: 'safe path', testdrive: 'Test drive', made: 'Generated', realplace: 'Real place', onmap: 'Choose on the map', random: 'Random', useplace: 'Use this place', close: 'Close',
+    loadmodel: 'Loading elevation model …', known: 'Known places', pickarea: 'Click an orange area: it has real elevation data.', east: 'E', searching: 'Looking for a place …',
+    nodata: 'No elevation data here. Please choose another point.', measured: 'Large shape', frommars: 'measured', camera: 'Camera', again: 'Restart', stop: 'Stop',
+    keys: 'W A S D or arrow keys: drive · C: camera · R: restart · Esc: stop', driven: 'Driven', tilt: 'Tilt', underground: 'Ground',
+    arrived: (a, b) => `Goal reached: drove ${a} m, safe path ${b} m`, drive_slip: 'Soft sand, wheels are slipping', drive_high: 'Step too high',
+    drive_deep: 'Drop too deep', drive_edge: 'Edge of the terrain', drive_steep: 'Too steep, the rover slides', drive_tipped: 'Tipped over',
     pathhelp: 'Shortest safe path, computed from the whole map. The rover does not know it, it is there for comparison.',
     loading: 'Loading the generator, only the first time …', slow: 'Computing in your browser, this takes a while …', packed: 'Downloaded: ' },
 }
@@ -26,6 +36,7 @@ const num = (v, digits = 1) => v.toLocaleString(lang, { maximumFractionDigits: d
 function field(key) {
   const f = info.fields[key], box = document.createElement('div')
   box.className = 'field'
+  box.dataset.key = key
   box.innerHTML = '<div class="top"><button class="name"></button><button class="quiet undo">↺</button><input type="number"><span class="unit"></span></div><input type="range"><p class="help" hidden></p>'
   const [name, undo] = box.querySelectorAll('button'), [number, range] = box.querySelectorAll('input'), help = box.querySelector('.help')
   name.textContent = f[lang]
@@ -84,11 +95,12 @@ function build() {
     d.append(s, ...inGroup(g))
     return d
   }))
+  place.refresh()
   facts()
 }
 
 $('preset').onchange = () => {
-  const keep = { seed: values.seed, region: values.region, size: values.size }
+  const keep = { seed: values.seed, region: values.region, size: values.size, place: values.place }
   base = { ...info.presets[$('preset').value].values }
   values = { ...base, ...keep }
   build()
@@ -121,6 +133,11 @@ const engine = SITE ? {
   first: async () => (await get('start/made.json')).json(),
   make: (settings, rough) => python('make', settings, rough),
   mesh: async id => id === 'start' ? (await get('start/mesh')).arrayBuffer() : (await python('mesh', id)).buffer,
+  models: async () => (await get('models.json')).json(),
+  model: product => python('model', product),
+  modelPicture: async product => URL.createObjectURL(new Blob([await python('model_picture', product)], { type: 'image/png' })),
+  randomPlace: size => python('random_place', size),
+  ground: async id => id === 'start' ? (await get('start/ground')).arrayBuffer() : (await python('ground', id)).buffer,
   picture: async (id, name) => id === 'start' ? `start/${name}.png` : URL.createObjectURL(new Blob([await python('picture', id, name)], { type: 'image/png' })),
   save: async (id, world, gravity) => {
     if (id === 'start') id = (await python('make', values, false)).id
@@ -135,6 +152,11 @@ const engine = SITE ? {
   first: () => ask('/api/terrain', { settings: values }),
   make: (settings, rough) => ask('/api/terrain', { settings, preview: rough }),
   mesh: async id => (await get(`/api/terrain/${id}/mesh`)).arrayBuffer(),
+  models: async () => (await get('/api/models')).json(),
+  model: async product => { const r = await fetch('/api/model/' + product), data = await r.json(); if (!r.ok) throw Error(data.error); return data },
+  modelPicture: async product => `/api/model/${product}.png`,
+  randomPlace: size => ask('/api/random', { size_m: size }),
+  ground: async id => (await get(`/api/terrain/${id}/ground`)).arrayBuffer(),
   picture: async (id, name) => `/api/terrain/${id}/${name}.png`,
   save: async (id, world, gravity) => t('saved') + (await ask('/api/export', { id, world_name: world, mars_gravity: gravity })).folder,
 }
@@ -155,6 +177,8 @@ async function make(rough, first = false) {
   clearTimeout(timer)
   if (running) { next = { rough }; return }
   running = true
+  drive.stop()
+  $('driveStart').disabled = true
   $('make').disabled = !rough
   $('export').disabled = true
   say(t(!SITE || first ? 'working' : loaded ? 'slow' : 'loading'))
@@ -162,7 +186,7 @@ async function make(rough, first = false) {
     const made = await (first ? engine.first() : engine.make(values, rough))
     await show(made)
     say(rough ? t('preview') : made.info.task_ok ? '' : t('nopath'), !rough && !made.info.task_ok)
-  } catch (e) { say(e.message, true) }
+  } catch (e) { say(e.message === 'no-data' ? t('nodata') : e.message, true) }
   running = false
   $('make').disabled = false
   if (next) { const n = next; next = null; make(n.rough) }
@@ -186,6 +210,7 @@ function facts() {
   if (!current.preview) rows.push([t('risky'), num(100 * r.risky) + ' %'], [t('impassable'), num(100 * r.impassable) + ' %'])
   rows.push([t('relief'), num(current.info.relief_m, 2) + ' m'], [t('rocks'), about + num(current.info.rocks, 0)])
   const checks = Object.values(current.info.real_range), good = checks.filter(c => c.inside).length
+  if (current.info.model) rows.push([t('measured'), t('frommars')])
   if (checks.length) rows.push([t('real'), good === checks.length ? t('yes') : t('partly')(good, checks.length)])
   $('facts').replaceChildren(...rows.map(([a, b]) => {
     const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd')
@@ -261,7 +286,10 @@ async function show(made) {
     next.add(new THREE.Mesh(g, land.material))
   }
   next.children.forEach(m => { m.castShadow = m.receiveShadow = true })
-  if (made.task) next.add(...route(made.task, half / 15))
+  if (made.task) {
+    next.marks = route(made.task, half / 15)       // path, start, goal, rover
+    next.add(...next.marks)
+  }
   if (model) {
     scene.remove(model)
     model.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose() })
@@ -275,6 +303,16 @@ async function show(made) {
   sun.shadow.camera.updateProjectionMatrix()
   scene.fog.near = 3 * half
   scene.fog.far = 12 * half
+  Object.assign(model, { half, mid })
+  home()
+  $('export').disabled = $('driveStart').disabled = made.preview
+  $('route').hidden = !made.task
+  facts()
+  draw()
+}
+
+function home() {
+  const { half, mid } = model
   if (framed !== half) {
     camera.position.set(-1.1 * half, -1.75 * half, 1.25 * half + mid)
     orbit.target.set(0, -0.1 * half, mid)
@@ -282,9 +320,6 @@ async function show(made) {
     orbit.update()
     framed = half
   }
-  $('export').disabled = made.preview
-  $('route').hidden = !made.task
-  facts()
   draw()
 }
 

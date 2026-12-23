@@ -5,10 +5,12 @@ from importlib import resources
 
 import numpy as np
 from scipy import fft
+from scipy.ndimage import gaussian_filter, map_coordinates
 
-from .stats import plane, structure_function
+from .stats import plane, radial_psd, structure_function
 
 WORKERS = -1        # threads for the transforms; batches use one per process
+SMOOTH = 1.0        # m; measured shapes are kept above about 4 m
 WINDOW = 256.0      # m; size of the real windows
 RELIABLE = 5.0      # m; the HiRISE models are smoothed below this wavelength
 
@@ -108,6 +110,33 @@ def synth_field(freq, psd, n, res, rng, coarse=1):
     gx, gy = plane(z[:int(WINDOW / cell):k, :int(WINDOW / cell):k])[1] / k
     i = np.arange(small)
     return z[:small, :small] - gx * i[None, :] - gy * i[:, None]
+
+
+def real_base(s, full, res, coarse, rng):
+    """Shape of a real place: measured waves stay, shorter ones than the model can show are added.
+
+    The added ones continue the power law that the place itself follows between 5 m and 30 m.
+    Returns heights and a mask of interpolated cells.
+    """
+    from .hirise import place
+    margin = 10.0
+    size = (full - 1) * res
+    z, gaps = place(*s.location(), size + 2 * margin)
+    n = (full - 1) // coarse + 1
+    at = np.meshgrid(*[margin + np.arange(n) * res * coarse] * 2, indexing="ij")
+    base = map_coordinates(gaussian_filter(z, SMOOTH), at, order=3)
+    bins = np.geomspace(1 / 30, 1 / RELIABLE, 7)
+    f, p = np.sqrt(bins[1:] * bins[:-1]), radial_psd(z, 1.0, bins)
+    ok = np.isfinite(p)
+    tail, level = np.polyfit(np.log(f[ok]), np.log(p[ok]), 1)
+
+    def amplitude(f):
+        kept = np.exp(-2 * (np.pi * SMOOTH * f)**2)
+        return np.exp((level + tail * np.log(f)) / 2) * np.sqrt(1 - kept**2) * (f > 1 / 12)
+
+    m = domain(1.3 * size, full, res)
+    fine = field(amplitude, m // coarse, n, res * coarse, rng)
+    return base - base.min() + fine, map_coordinates(gaps.astype(float), at, order=0) > 0.5
 
 
 def smooth_noise(n, res, wavelength, rng, octaves=1):

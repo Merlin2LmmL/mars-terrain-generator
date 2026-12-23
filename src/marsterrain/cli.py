@@ -14,6 +14,7 @@ from .params import FIELDS, PRESETS, REGIONS, Settings
 def add_settings(p):
     p.add_argument("--preset", choices=PRESETS, default="mixed")
     p.add_argument("--region", choices=REGIONS, help="real terrain that sets the roughness")
+    p.add_argument("--place", metavar="MODEL,LON,LAT", help="real place from a HiRISE model instead of a generated shape")
     for key, f in FIELDS.items():
         p.add_argument("--" + key.replace("_", "-"), type=float, metavar=f.unit or "N", help=f"{f.en}: {f.help_en} ({f.lo:g} to {f.hi:g})")
     p.add_argument("--world-name", default="mars", help="name of the Gazebo world")
@@ -22,7 +23,7 @@ def add_settings(p):
 
 
 def settings_from(a, seed):
-    changes = {k: v for k in (*FIELDS, "region") if (v := getattr(a, k)) is not None}
+    changes = {k: v for k in (*FIELDS, "region", "place") if (v := getattr(a, k)) is not None}
     return Settings.preset(a.preset, seed=seed, **changes)
 
 

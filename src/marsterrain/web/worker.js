@@ -15,7 +15,7 @@ engine = app.App('/tmp/out', 'mars')
 def call(name, args):
     try:
         result = getattr(engine, name)(*json.loads(args))
-    except (ValueError, TypeError, MemoryError) as e:
+    except (ValueError, TypeError, MemoryError, OSError) as e:
         result = dict(error=str(e) or 'not enough memory')
     return result if isinstance(result, bytes) else json.dumps(result)
 `)

@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import export, look, terrain
-from .params import FIELDS, GROUPS, PRESETS, REGIONS, Settings
+from . import export, hirise, look, terrain
+from .params import FIELDS, FROM_DATA, GROUPS, PRESETS, REGIONS, Settings
 from .sources import SOURCES
 
 MAX_SIDE = 750      # height points per side in the 3D view
@@ -22,7 +22,7 @@ PREVIEW_CELLS = 400
 
 
 def settings_info():
-    return dict(fields={k: f.__dict__ for k, f in FIELDS.items()}, groups=GROUPS, sources=SOURCES, defaults=Settings().as_dict(), regions=REGIONS,
+    return dict(fields={k: f.__dict__ for k, f in FIELDS.items()}, groups=GROUPS, sources=SOURCES, defaults=Settings().as_dict(), regions=REGIONS, from_data=FROM_DATA,
                 presets={k: dict(de=p["de"], en=p["en"], values=Settings.preset(k).as_dict()) for k, p in PRESETS.items()})
 
 
@@ -60,8 +60,30 @@ class App:
                 self.terrains.popitem(last=False)
         return dict(id=key, preview=preview, info=t.info, result=export.summary(t), task=export.task_dict(t), size=t.size)
 
+    def model(self, product):
+        """Outline of a HiRISE model for the map. The picture is fetched separately."""
+        self.overview = product, *hirise.overview(product)
+        return dict(model=product, bounds=[float(v) for v in self.overview[2]], grid=hirise.open_model(product).res)
+
+    def model_picture(self, product):
+        if getattr(self, "overview", (None,))[0] != product:
+            self.model(product)
+        return png(self.overview[1][::-1])
+
+    def random_place(self, size_m):
+        product, lon, lat = hirise.random_place(min(float(size_m), 600), np.random.default_rng())
+        return dict(model=product, lon=lon, lat=lat)
+
     def mesh(self, key):
         return mesh_bytes(self.terrains[key])
+
+    def ground(self, key):
+        """For the test drive. Float32: points per side, spacing, heights with rocks, then class + 4 * kind of hazard for each point."""
+        t = self.terrains[key]
+        k = int(np.ceil(t.z.shape[0] / MAX_SIDE))
+        z = t.z[::k, ::k]
+        code = t.found.classes[::k, ::k] + 4 * t.found.kinds[::k, ::k]
+        return np.concatenate([[z.shape[0], t.res * k], z.ravel(), code.ravel()]).astype("<f4").tobytes()
 
     def picture(self, key, name):
         t = self.terrains[key]

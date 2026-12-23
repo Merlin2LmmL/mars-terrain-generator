@@ -206,7 +206,7 @@ def report_text(r):
     pct = lambda v: f"{100 * v:.1f} %"
     lines = [f"# Mars terrain, seed {s['seed']}", "", f"Source: {i['source']} ({i.get('place', i['region'])}), program version {i['version']}",
              f"Size {s['size']} m, scale 1:{s['scale']:g}, grid {s['res'] * 100:g} cm", "",
-             "## Measured or modelled", f"- measured: {pct(res['measured'])}", f"- interpolated: {pct(res['interpolated'])}", f"- modelled: {pct(res['modelled'])}", "",
+             "## Measured or modelled", f"- measured: {pct(res['measured'])}{' (shape from about 4 m on Mars, everything smaller is modelled)' if res['measured'] else ''}", f"- interpolated: {pct(res['interpolated'])}", f"- modelled: {pct(res['modelled'])}", "",
              "## Truth map", f"- safe {pct(res['safe'])}, risky {pct(res['risky'])}, impassable {pct(res['impassable'])}"]
     lines += [f"- {k}: {pct(v)}" for k, v in res["kinds"].items()]
     if r["task"]:

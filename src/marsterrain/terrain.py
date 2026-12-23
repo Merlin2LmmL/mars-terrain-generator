@@ -1,6 +1,6 @@
 """Builds a terrain: large shape, bedrock, craters, regolith, sand, rocks, truth map."""
 import zlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.ndimage import gaussian_filter, maximum_filter
@@ -37,8 +37,17 @@ def stream(seed, attempt, name):
     return np.random.default_rng([seed, attempt, zlib.crc32(name.encode())])
 
 
+def generated_base(s, rng, full, dx, coarse):
+    freq, psd = relief.draw_spectrum(s.region, rng("spectrum"))
+    base = relief.synth_field(freq, psd * max(s.relief, 1e-6)**2, full, dx / coarse, rng("relief"), coarse)
+    tilt = s.relief * relief.draw_tilt(s.region, psd, rng("tilt"))
+    along = np.arange(base.shape[0]) * dx
+    return base + along[None, :] * tilt[0] + along[:, None] * tilt[1]
+
+
 def build(s, attempt=0, coarse=1):
     """coarse > 1 gives a quick preview of the same terrain on a wider grid, without a task."""
+    asked = s
     rng = lambda name: stream(s.seed, attempt, name)
     full = int(round(s.size / s.res)) + 1
     n = (full - 1) // coarse + 1
@@ -46,10 +55,13 @@ def build(s, attempt=0, coarse=1):
     dx = res * s.scale
     extent = s.size * s.scale
 
-    freq, psd = relief.draw_spectrum(s.region, rng("spectrum"))
-    base = relief.synth_field(freq, psd * max(s.relief, 1e-6)**2, full, dx / coarse, rng("relief"), coarse)
-    tilt = s.relief * relief.draw_tilt(s.region, psd, rng("tilt"))
-    base += (np.arange(n) * dx * tilt[0])[None, :] + (np.arange(n) * dx * tilt[1])[:, None]
+    gaps = None
+    if s.place:
+        base, gaps = relief.real_base(s, full, dx / coarse, coarse, rng("relief"))
+        s = replace(s, relief=1, craters=0, big_crater=0, ledge=0)
+    else:
+        base = generated_base(s, rng, full, dx, coarse)
+    measured = base.copy()
 
     bed, step = landforms.ledges(base, dx, s.ledge * (0.4 + 1.2 * s.hazards), s.hazards, rng("ledges"))
     table = landforms.draw_craters(extent, s.craters, s.crater_wear, rng("crater table"), s.big_crater)
@@ -81,6 +93,10 @@ def build(s, attempt=0, coarse=1):
         patch = gaussian_filter(depth, 1.5 / dx) / 0.15 + relief.smooth_noise(n, dx, 14.0, rng("soft sand"), 3)
         soft = sandy & (patch > np.quantile(patch[sandy], 1 - share))
 
+    if s.place:         # the small shapes above must not move the measured ones
+        ground = ground - gaussian_filter(ground - measured, relief.SMOOTH / dx, mode="nearest")
+        gy, gx = np.gradient(gaussian_filter(measured, 1.0 / dx), dx)
+        step = np.clip((np.degrees(np.arctan(np.hypot(gx, gy))) - 18) / 12, 0, 1)       # rocks gather below steep slopes
     gy, gx = np.gradient(ground, dx)
     cliff = (np.hypot(gx, gy) > np.tan(np.radians(40))) & (material == BEDROCK)
     k = max(s.rocks - cliff.mean(), 0.2 * s.rocks)
@@ -116,14 +132,22 @@ def build(s, attempt=0, coarse=1):
     for r in large:
         r.vertices = r.vertices - [0, 0, low]
         r.vertices, r.x, r.y, r.d = r.vertices / s.scale, r.x / s.scale, r.y / s.scale, r.d / s.scale
-    t = Terrain(s, res, ((z - low) / s.scale).astype(np.float32), ((ground - low) / s.scale).astype(np.float32),
-                material, soft, np.full((n, n), MODELLED, np.uint8), large)
+    origin = np.full((n, n), MODELLED if gaps is None else MEASURED, np.uint8)
+    if gaps is not None:
+        origin[gaps] = INTERPOLATED
+        origin[material == ROCK] = MODELLED
+    t = Terrain(asked, res, ((z - low) / s.scale).astype(np.float32), ((ground - low) / s.scale).astype(np.float32),
+                material, soft, origin, large)
     t.found = hazards.assess(t.z, t.res, s, material, soft)
     if coarse == 1:
         t.task = hazards.plan_task(t.found, t.res, s, rng("task"))
-    t.info = dict(version=__version__, source="generated", region=s.region, attempt=attempt,
+    where = {}
+    if s.place:
+        product, lon, lat = s.location()
+        where = dict(place=f"{product}, {lon:.4f} E {lat:.4f} N", model=product, lon=lon, lat=lat, extra_sources=["hirise"])
+    t.info = dict(version=__version__, source="real place" if s.place else "generated", region=s.region, attempt=attempt, **where,
                   craters=len(table), rocks=len(bodies), separate_rocks=len(large), rock_share_k=round(float(k), 4),
-                  cliff_share=round(float(cliff.mean()), 4), relief_m=round(float(np.ptp(t.z)), 3), real_range=relief.compare(t, s.region))
+                  cliff_share=round(float(cliff.mean()), 4), relief_m=round(float(np.ptp(t.z)), 3), real_range={} if s.place else relief.compare(t, s.region))
     return t
 
 

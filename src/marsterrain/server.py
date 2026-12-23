@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
 
+from . import hirise
 from .app import App, settings_info
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png"}
@@ -34,12 +35,22 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0].strip("/")
         if path == "api/settings":
             return self.reply(settings_info())
+        if path == "api/models":
+            return self.reply(hirise.catalog())
+        if path.startswith("api/model/"):
+            try:
+                product, _, part = path[10:].partition(".")
+                return self.reply(self.app.model_picture(product), "image/png") if part else self.reply(self.app.model(product))
+            except (ValueError, OSError) as e:
+                return self.reply(dict(error=str(e)), code=400)
         if path.startswith("api/terrain/"):
             _, _, key, part = path.split("/")
             if key not in self.app.terrains:
                 return self.reply(dict(error="terrain no longer in memory"), code=404)
             if part == "mesh":
                 return self.reply(self.app.mesh(key), "application/octet-stream")
+            if part == "ground":
+                return self.reply(self.app.ground(key), "application/octet-stream")
             if part in ("natural.png", "hazards.png"):
                 return self.reply(self.app.picture(key, part[:-4]), "image/png")
         root = resources.files("marsterrain").joinpath("web")
@@ -57,10 +68,12 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/api/terrain":
                 return self.reply(self.app.make(data["settings"], bool(data.get("preview"))))
+            if self.path == "/api/random":
+                return self.reply(self.app.random_place(data["size_m"]))
             if self.path == "/api/export":
                 return self.reply(self.app.save(data["id"], data.get("world_name"), data.get("mars_gravity")))
             self.reply(dict(error="not found"), code=404)
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, OSError) as e:
             self.reply(dict(error=str(e)), code=400)
         except KeyError:
             self.reply(dict(error="terrain no longer in memory"), code=404)

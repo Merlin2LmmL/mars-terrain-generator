@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mars Terrain Generator</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="lib/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,8 +16,13 @@
     <button id="lang" class="quiet"></button>
   </header>
   <div id="controls">
+    <div id="source"><button data-source="made" class="on" data-t="made"></button><button data-source="real" data-t="realplace"></button></div>
+    <div id="where" hidden>
+      <p id="placeName"></p>
+      <button id="openMap" data-t="onmap"></button><button id="randomPlace" class="quiet" data-t="random"></button>
+    </div>
     <label class="pick"><span data-t="preset"></span><select id="preset"></select></label>
-    <label class="pick"><span data-t="region"></span><select id="region"></select></label>
+    <label class="pick" id="regionPick"><span data-t="region"></span><select id="region"></select></label>
     <div id="main"></div>
     <details id="more"><summary data-t="more"></summary><div id="groups"></div></details>
   </div>
@@ -35,9 +41,25 @@
     <div id="route" hidden><i class="start"></i><span data-t="start"></span><i class="goal"></i><span data-t="goal"></span><i class="line"></i><span data-t="route"></span></div>
     <div id="classes" hidden><i class="safe"></i><span data-t="safe"></span><i class="risky"></i><span data-t="risky"></span><i class="bad"></i><span data-t="impassable"></span></div>
   </div>
+  <div id="mapPanel" hidden>
+    <div id="map"></div>
+    <div id="mapBar">
+      <select id="jump"></select>
+      <span id="mapText" role="status"></span>
+      <button id="mapUse" data-t="useplace" disabled></button><button id="mapClose" class="quiet" data-t="close"></button>
+    </div>
+  </div>
   <div id="note" role="status"></div>
+  <div id="drive" hidden>
+    <div id="driveFacts"></div>
+    <div id="driveNote" role="status"></div>
+    <div class="buttons"><button id="driveCamera" data-t="camera"></button><button id="driveReset" data-t="again"></button><button id="driveStop" data-t="stop"></button></div>
+    <p data-t="keys"></p>
+  </div>
+  <div id="pad"><button data-key="w">↑</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div>
   <section id="bar">
     <dl id="facts"></dl>
+    <button id="driveStart" data-t="testdrive" disabled></button>
     <div class="export">
       <button id="export" data-t="export" disabled></button>
       <form id="options" hidden>
@@ -50,6 +72,9 @@
 </main>
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
+<script src="lib/leaflet.js"></script>
 <script src="app.js"></script>
+<script src="map.js"></script>
+<script src="drive.js"></script>
 </body>
 </html>

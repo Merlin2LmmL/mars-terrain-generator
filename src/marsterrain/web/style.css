@@ -3,7 +3,7 @@
   :root { --paper: #211a15; --ink: #efe4d8; --soft: #a8968a; --line: #3a2f27; --rust: #d9703f; --card: #2b221c; color-scheme: dark; }
 }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; display: grid; grid-template-columns: 304px 1fr; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 322px 1fr; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
 button, select, input { font: inherit; color: inherit; }
 button { border: 0; border-radius: 7px; padding: 8px 14px; background: var(--rust); color: #fff; cursor: pointer; }
 button:hover { filter: brightness(1.08); }
@@ -41,6 +41,20 @@ details { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px;
 summary { cursor: pointer; padding: 4px 0; }
 #more > summary { font-weight: 600; }
 
+#source { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; margin: 4px 0 12px; border-radius: 9px; background: var(--card); border: 1px solid var(--line); }
+#source button { background: none; color: var(--soft); padding: 6px; }
+#source button.on { background: var(--rust); color: #fff; }
+#where { margin-bottom: 10px; }
+#where p { margin: 0 0 6px; font-weight: 600; }
+#where[hidden], .pick[hidden], .field[hidden] { display: none; }
+#mapPanel { position: absolute; inset: 0; z-index: 5; display: grid; grid-template-rows: 1fr auto; background: var(--paper); }
+#mapPanel[hidden] { display: none; }
+#map { min-height: 0; background: #7a4a2e; }
+#mapBar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; }
+#mapBar select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
+#mapText { flex: 1; font-variant-numeric: tabular-nums; }
+#mapText.error { color: #c23b22; }
+
 main { position: relative; min-width: 0; overflow: hidden; background: #c2ab8a; }
 #view { display: block; width: 100%; height: 100%; }
 #tabs { position: absolute; top: 14px; left: 14px; display: flex; padding: 3px; border-radius: 9px; background: var(--card); }
@@ -68,6 +82,25 @@ main { position: relative; min-width: 0; overflow: hidden; background: #c2ab8a; 
 #options[hidden] { display: none; }
 #options label { display: flex; align-items: center; gap: 8px; }
 #options #world { flex: 1; min-width: 0; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+
+#driveStart { margin-left: auto; background: none; color: var(--rust); box-shadow: inset 0 0 0 1.5px var(--rust); }
+#drive { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 11px; background: var(--card); text-align: center; }
+#drive[hidden] { display: none; }
+#driveFacts { white-space: pre-wrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+#driveNote { min-height: 1.45em; }
+#driveNote.warn { color: #c23b22; }
+#driveNote.good { color: #3f8a4c; font-weight: 600; }
+#drive .buttons { display: flex; justify-content: center; gap: 8px; }
+#drive .buttons button { padding: 5px 12px; background: var(--paper); color: var(--ink); }
+#drive p { margin: 6px 0 0; font-size: 12px; color: var(--soft); }
+.driving #bar, .driving #tabs + #legend #route { opacity: .001; pointer-events: none; }
+#pad { display: none; }
+@media (pointer: coarse) {
+  .driving #pad { position: absolute; bottom: 20px; right: 20px; display: grid; grid-template-areas: ". u ." "l d r"; gap: 6px; }
+  #pad button { width: 58px; height: 58px; font-size: 22px; touch-action: none; user-select: none; }
+  #pad button:nth-child(1) { grid-area: u; } #pad button:nth-child(2) { grid-area: l; } #pad button:nth-child(3) { grid-area: d; } #pad button:nth-child(4) { grid-area: r; }
+  #drive p { display: none; }
+}
 
 @media (max-width: 760px) {
   body { grid-template-columns: 1fr; grid-template-rows: 58vh auto; height: auto; }
