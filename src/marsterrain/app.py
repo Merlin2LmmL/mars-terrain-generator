@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import export, hirise, look, mola, terrain
+from . import __version__, export, hirise, mola, terrain
 from .params import FIELDS, FROM_DATA, GROUPS, PRESETS, REGIONS, Settings
 from .sources import SOURCES
 
@@ -22,7 +22,7 @@ PREVIEW_CELLS = 400
 
 
 def settings_info():
-    return dict(fields={k: f.__dict__ for k, f in FIELDS.items()}, groups=GROUPS, sources=SOURCES, defaults=Settings().as_dict(), regions=REGIONS, from_data=FROM_DATA,
+    return dict(version=__version__, fields={k: f.__dict__ for k, f in FIELDS.items()}, groups=GROUPS, sources=SOURCES, defaults=Settings().as_dict(), regions=REGIONS, from_data=FROM_DATA,
                 presets={k: dict(de=p["de"], en=p["en"], values=Settings.preset(k).as_dict()) for k, p in PRESETS.items()})
 
 
@@ -94,7 +94,7 @@ class App:
 
     def picture(self, key, name):
         t = self.terrains[key]
-        return png((look.colours(t) * 255).astype(np.uint8) if name == "natural" else export.CLASS_COLOURS[t.found.classes])
+        return png(t.colours if name == "natural" else export.CLASS_COLOURS[t.found.classes])
 
     def save(self, key, world_name=None, mars_gravity=False, nodes=export.MAX_NODES):
         world_name = world_name or self.world_name

@@ -163,7 +163,7 @@ const place = (() => {
   }
   $('openMap').onclick = show
   $('mapClose').onclick = () => { $('mapPanel').hidden = true }
-  $('mapUse').onclick = () => { values.size = side / values.scale; use(chosen) }
+  $('mapUse').onclick = () => { values.size = +(side / values.scale).toFixed(4); use(chosen) }
   $('randomPlace').onclick = async () => {
     say(t('searching'))
     try { use(await engine.randomPlace(metres())) } catch (e) { say(e.message, true) }

@@ -7,7 +7,8 @@ const WORDS = {
     useplace: 'Übernehmen', close: 'Schließen', loadmodel: 'Höhenmodell wird geladen', known: 'Bekannte Orte', guess: 'geschätzt', pickarea: 'Ort auswählen (orange: HiRISE-Höhenmodell)', east: 'O', measured: 'gemessen (HiRISE)', estimated: 'geschätzt aus globalem Höhenmodell', altitude: 'Höhe', slope: 'Neigung', searching: 'Ort wird gesucht',
     nodata: 'Keine Höhendaten an diesem Punkt', camera: 'Kamera', chase: 'Verfolger', front: 'Frontkamera', free: 'Frei', lidar: 'LiDAR', inset: 'Ausschnitt', points: 'Punktwolke', terrain: 'Aus',
     mapped: 'Kartiert', upright: 'Aufrichten', again: 'Zum Start', stop: 'Beenden', speed: 'Tempo', driven: 'Strecke', tilt: 'Neigung', underground: 'Untergrund', softsand: 'weicher Sand', outside: 'außerhalb',
-    arrived: a => `Ziel erreicht nach ${a} m`, tipped: 'Umgekippt', drivekeys: 'Fahren', shift: 'Umschalt', faster: 'Schneller', packed: 'Heruntergeladen: ', loading: 'Generator wird geladen' },
+    arrived: a => `Ziel erreicht nach ${a} m`, tipped: 'Umgekippt', drivekeys: 'Fahren', shift: 'Umschalt', faster: 'Schneller', packed: 'Heruntergeladen: ', loading: 'Generator wird geladen',
+    otherversion: (a, b) => `Link aus Version ${a}, berechnet mit ${b}: Das Gelände kann abweichen` },
   en: { preset: 'Preset', region: 'Region', more: 'More parameters', make: 'Generate', task: 'Start and goal', natural: 'Surface', height: 'Elevation', hazards: 'Traversability', safe: 'safe', risky: 'risky',
     impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Save', dice: 'New seed', other: 'Deutsch', parameters: 'Parameters',
     path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Roughness in HiRISE range', contours: 'Contours',
@@ -16,7 +17,8 @@ const WORDS = {
     useplace: 'Apply', close: 'Close', loadmodel: 'Loading elevation model', known: 'Known places', guess: 'estimated', pickarea: 'Select a place (orange: HiRISE elevation model)', east: 'E', measured: 'measured (HiRISE)', estimated: 'estimated from global elevation model', altitude: 'elevation', slope: 'slope', searching: 'Searching',
     nodata: 'No elevation data at this point', camera: 'Camera', chase: 'Chase', front: 'Front camera', free: 'Free', lidar: 'LiDAR', inset: 'Inset', points: 'Point cloud', terrain: 'Off',
     mapped: 'Mapped', upright: 'Set upright', again: 'To start', stop: 'Exit', speed: 'Speed', driven: 'Distance', tilt: 'Tilt', underground: 'Ground', softsand: 'soft sand', outside: 'outside',
-    arrived: a => `Goal reached after ${a} m`, tipped: 'Tipped over', drivekeys: 'Drive', shift: 'Shift', faster: 'Faster', packed: 'Downloaded: ', loading: 'Loading generator' },
+    arrived: a => `Goal reached after ${a} m`, tipped: 'Tipped over', drivekeys: 'Drive', shift: 'Shift', faster: 'Faster', packed: 'Downloaded: ', loading: 'Loading generator',
+    otherversion: (a, b) => `Link from version ${a}, computed with ${b}: the terrain may differ` },
 }
 const $ = id => document.getElementById(id)
 let lang = localStorage.lang || (navigator.language.startsWith('de') ? 'de' : 'en')
@@ -60,12 +62,36 @@ function field(key) {
   return box
 }
 
-function build() {
+// The address holds the seed, the place and all settings that differ from the preset
+function writeLink() {
+  const q = new URLSearchParams({ seed: values.seed })
+  if ($('preset').value !== 'mixed') q.set('preset', $('preset').value)
+  for (const k in values) if (k !== 'seed' && values[k] !== base[k]) q.set(k, values[k])
+  q.set('version', info.version)
+  history.replaceState(null, '', '?' + q.toString().replaceAll('%2C', ','))
+}
+function readLink() {
+  const q = new URLSearchParams(location.search), preset = Object.hasOwn(info.presets, q.get('preset')) ? q.get('preset') : 'mixed'
+  base = { ...info.presets[preset].values }
+  values = { ...base }
+  for (const [k, v] of q) {
+    const f = Object.hasOwn(info.fields, k) && info.fields[k]
+    if (f && v !== '' && Number.isFinite(+v)) values[k] = Math.min(f.hi, Math.max(f.lo, +v))
+    if (k === 'seed' && /^\d{1,15}$/.test(v)) values.seed = +v
+    if (k === 'task') values.task = v === 'true'
+    if (k === 'region' && info.regions.includes(v)) values.region = v
+    if (k === 'place' && /^\w+(,-?\d+(\.\d+)?){2}$/.test(v)) values.place = v
+  }
+  const version = q.get('version')
+  return { preset, version: /^[\d.]+$/.test(version) ? version : info.version }
+}
+
+function build(preset = $('preset').value) {
   document.documentElement.lang = lang
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t) })
   $('dice').title = t('dice')
   $('lang').textContent = t('other')
-  const preset = $('preset').value || 'mixed', open = [...document.querySelectorAll('#groups details[open]')].map(d => d.dataset.group)
+  const open = [...document.querySelectorAll('#groups details[open]')].map(d => d.dataset.group)
   $('preset').replaceChildren(...Object.entries(info.presets).map(([k, p]) => new Option(p[lang], k)))
   $('preset').value = preset
   $('region').replaceChildren(...info.regions.map(r => new Option(r[0].toUpperCase() + r.slice(1), r)))
@@ -176,13 +202,15 @@ async function make(rough, first = false) {
   clearTimeout(timer)
   if (running) { next = { rough }; return }
   running = true
+  const ready = first && !location.search
+  if (!first) writeLink()
   drive.stop()
   $('driveStart').disabled = true
   $('make').disabled = !rough
   $('export').disabled = true
-  say(t(!SITE || first || loaded ? 'working' : 'loading'))
+  say(t(!SITE || ready || loaded ? 'working' : 'loading'))
   try {
-    const made = await (first ? engine.first() : engine.make(values, rough))
+    const made = await (ready ? engine.first() : engine.make(values, rough))
     await show(made)
     const failed = !rough && made.info.task_ok === false
     say(rough ? t('preview') : failed ? t('nopath') : '', failed)
@@ -521,9 +549,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 
 engine.settings().then(data => {
   info = data
-  base = { ...info.defaults }
-  values = { ...base }
-  build()
+  const link = readLink()
+  build(link.preset)
   resize()
-  make(false, true)
+  make(false, true).then(() => { if (current && !current.preview && link.version !== info.version) say(t('otherversion')(link.version, info.version)) })
 }).catch(() => say(t('offline'), true))

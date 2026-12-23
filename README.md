@@ -30,7 +30,7 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 `ui` opens the web interface locally. Presets are `mixed`, `plain`, `slabs`, `dunes`, `crater` and `boulders`.
 `--task` adds start, goal and safe path. Terrains without a safe path or with a free straight line are then rejected and the next variant of the seed is used.
 All options with ranges, defaults and sources are listed in [docs/parameters.md](docs/parameters.md).
-The same version, seed and options produce the same terrain.
+The same version, seed and options produce the same terrain. The address of the web version contains them and can be shared as a link.
 
 ## Output
 
