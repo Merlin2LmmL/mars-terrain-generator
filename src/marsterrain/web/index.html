@@ -71,9 +71,27 @@
     </div>
   </section>
   <div id="mapPanel" hidden>
-    <div id="map"></div>
+    <div id="mapTools">
+      <div id="mapMode" class="switch"><button data-mode="globe" data-t="globe" aria-pressed="true"></button><button data-mode="flat" data-t="flat" aria-pressed="false"></button></div>
+      <label><span data-t="display"></span><select id="layer"></select></label>
+      <label id="raiseBox"><span data-t="raise"></span><input id="raise" type="range" min="1" max="40" value="10"><output id="raiseBy">10×</output></label>
+      <label class="check"><input id="showModels" type="checkbox" checked><i class="outline"></i><span data-t="showmodels"></span></label>
+      <label><span data-t="search"></span><input id="jump" list="placeList" autocomplete="off"></label>
+      <datalist id="placeList"></datalist>
+    </div>
+    <div id="mapStage">
+      <canvas id="globe"></canvas>
+      <div id="globeNames"></div>
+      <div id="map" hidden></div>
+      <div id="legend" hidden>
+        <div id="legendName"></div>
+        <div id="legendRamp"></div>
+        <div id="legendTicks"></div>
+        <a id="legendSource" target="_blank" rel="noreferrer"></a>
+      </div>
+      <table id="spot"></table>
+    </div>
     <div id="mapBar">
-      <select id="jump"></select>
       <span id="mapText" role="status"></span>
       <button id="mapUse" class="primary" data-t="useplace" disabled></button><button id="mapClose" data-t="close"></button>
     </div>
@@ -85,6 +103,8 @@
 <script src="physics.js"></script>
 <script src="rover.js"></script>
 <script src="app.js"></script>
+<script src="layers.js"></script>
+<script src="globe.js"></script>
 <script src="map.js"></script>
 <script src="drive.js"></script>
 </body>

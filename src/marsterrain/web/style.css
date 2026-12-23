@@ -74,8 +74,32 @@ i.safe, .mark.safe::before { background: #569660; } i.risky, .mark.risky::before
 #options label { display: flex; align-items: center; gap: 8px; }
 #options #world { flex: 1; min-width: 0; }
 
-#mapPanel { position: absolute; inset: 0; z-index: 5; display: grid; grid-template-rows: 1fr auto; background: var(--panel); }
-#map { min-height: 0; background: #7a4a2e; }
+#mapPanel { position: absolute; inset: 0; z-index: 5; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--panel); }
+#mapTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 7px 14px; border-bottom: 1px solid var(--line); }
+#mapTools label { display: flex; align-items: center; gap: 8px; }
+#mapTools label > span { color: var(--soft); }
+#mapTools #jump { width: 180px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+#mapTools #raise { width: 120px; accent-color: var(--accent); }
+.outline { width: 10px; height: 16px; border: 2px solid #00b8d4; }
+#raiseBy { min-width: 30px; font-variant-numeric: tabular-nums; }
+#mapStage { position: relative; min-height: 0; overflow: hidden; background: var(--view); }
+#globe { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#globe:active { cursor: grabbing; }
+#globeNames { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#globeNames span { position: absolute; font-size: 12px; white-space: nowrap; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 4px #000; }
+#globeNames .site { font-weight: 600; }
+#globeNames .here { width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #1f5f8b, inset 0 0 0 1px #1f5f8b; }
+#map { position: absolute; inset: 0; background: #7a4a2e; }
+#legend, #spot { position: absolute; z-index: 1000; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font-size: 13px; }
+#legend { left: 12px; bottom: 12px; width: 290px; }
+#legendRamp { height: 12px; margin: 6px 14px 2px; }
+#legendTicks { position: relative; height: 20px; margin: 0 14px; font-variant-numeric: tabular-nums; }
+#legendTicks span { position: absolute; transform: translateX(-50%); }
+#legendSource { color: var(--soft); }
+#spot { top: 12px; right: 12px; border-collapse: separate; border-spacing: 0; }
+#spot:empty { display: none; }
+#spot th { padding: 1px 16px 1px 0; text-align: left; font-weight: 400; color: var(--soft); }
+#spot td { padding: 1px 0; text-align: right; font-variant-numeric: tabular-nums; }
 .corner { background: #fff; border: 1px solid #1f5f8b; }
 .area { cursor: move; }
 .spot { border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #1f5f8b, inset 0 0 0 1px #1f5f8b; cursor: move; }

@@ -23,7 +23,7 @@ PREVIEW_CELLS = 400
 
 def settings_info():
     return dict(version=__version__, fields={k: f.__dict__ for k, f in FIELDS.items()}, groups=GROUPS, sources=SOURCES, defaults=Settings().as_dict(), regions=REGIONS, from_data=FROM_DATA,
-                presets={k: dict(de=p["de"], en=p["en"], values=Settings.preset(k).as_dict()) for k, p in PRESETS.items()})
+                layers=mola.catalogue(), presets={k: dict(de=p["de"], en=p["en"], values=Settings.preset(k).as_dict()) for k, p in PRESETS.items()})
 
 
 def png(a):

@@ -20,8 +20,8 @@
   "low": 0,
   "high": 15,
   "source": "mola",
-  "de": "Neigung",
-  "en": "Slope"
+  "de": "Neigung über 3,7 km",
+  "en": "Slope over 3.7 km"
  },
  "rocks": {
   "type": "u1",

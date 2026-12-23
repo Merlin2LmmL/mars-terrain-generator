@@ -65,7 +65,7 @@ rocks, inertia = whole("tes_rock_abundance_numeric"), whole("TES_Thermal_Inertia
 dust, albedo = whole("TES_dust_index_16ppd_numeric"), whole("TES_Lambert_Albedo_numeric")
 maps = {
     "elevation": (shrink(fine), "<i2", 1, 0, -32768, dict(unit="m", low=-8000, high=12000, source="mola", de="Höhe", en="Elevation")),
-    "slope": (shrink(slope(fine)), "u1", 0.2, 0, 255, dict(unit="°", low=0, high=15, source="mola", de="Neigung", en="Slope")),
+    "slope": (shrink(slope(fine)), "u1", 0.2, 0, 255, dict(unit="°", low=0, high=15, source="mola", de="Neigung über 3,7 km", en="Slope over 3.7 km")),
     "rocks": (np.where(rocks > 0, rocks, np.nan), "u1", 1, 0, 0, dict(unit="%", low=0, high=30, source="nowicki2007", de="Steinhäufigkeit", en="Rock abundance")),
     "inertia": (np.where(inertia > 25, inertia, np.nan), "u1", 3, 0, 0, dict(unit="J m⁻² K⁻¹ s⁻½", low=30, high=450, source="christensen2001", de="Thermische Trägheit", en="Thermal inertia")),
     "dust": (np.where(dust > 0.8501, dust, np.nan), "u1", 0.001, 0.8, 0, dict(unit="", low=0.92, high=0.98, source="ruff2002", de="Staubindex", en="Dust cover index")),
