@@ -1,19 +1,19 @@
 const WORDS = {
-  de: { preset: 'Vorlage', region: 'Region', more: 'Weitere Parameter', make: 'Erzeugen', natural: 'Oberfläche', height: 'Höhe', hazards: 'Befahrbarkeit', safe: 'sicher', risky: 'riskant',
+  de: { preset: 'Vorlage', region: 'Region', more: 'Weitere Parameter', make: 'Erzeugen', task: 'Start und Ziel', natural: 'Oberfläche', height: 'Höhe', hazards: 'Befahrbarkeit', safe: 'sicher', risky: 'riskant',
     impassable: 'unpassierbar', export: 'Exportieren', world: 'Weltname', gravity: 'Marsschwerkraft', write: 'Speichern', dice: 'Neuer Seed', other: 'English', parameters: 'Parameter',
     path: 'Sicherer Weg', direct: 'Luftlinie', rocks: 'Steine', relief: 'Höhenunterschied', real: 'Rauheit im HiRISE-Bereich', contours: 'Höhenlinien',
     preview: 'Vorschau', working: 'Berechnung läuft', nopath: 'Kein sicherer Weg vorhanden', saved: 'Gespeichert: ', writing: 'Dateien werden geschrieben', reset: 'Zurücksetzen',
     offline: 'Keine Verbindung zum Programm', start: 'Start', goal: 'Ziel', testdrive: 'Testfahrt', made: 'Generiert', realplace: 'Realer Ort', onmap: 'Karte öffnen', random: 'Zufälliger Ort',
-    useplace: 'Übernehmen', close: 'Schließen', loadmodel: 'Höhenmodell wird geladen', known: 'Bekannte Orte', pickarea: 'Bereich mit Höhenmodell auswählen', east: 'O', searching: 'Ort wird gesucht',
+    useplace: 'Übernehmen', close: 'Schließen', loadmodel: 'Höhenmodell wird geladen', known: 'Bekannte Orte', guess: 'geschätzt', pickarea: 'Ort auswählen (orange: HiRISE-Höhenmodell)', east: 'O', measured: 'gemessen (HiRISE)', estimated: 'geschätzt aus globalem Höhenmodell', altitude: 'Höhe', slope: 'Neigung', searching: 'Ort wird gesucht',
     nodata: 'Keine Höhendaten an diesem Punkt', camera: 'Kamera', chase: 'Verfolger', front: 'Frontkamera', free: 'Frei', lidar: 'LiDAR', inset: 'Ausschnitt', points: 'Punktwolke', terrain: 'Aus',
     mapped: 'Kartiert', upright: 'Aufrichten', again: 'Zum Start', stop: 'Beenden', speed: 'Tempo', driven: 'Strecke', tilt: 'Neigung', underground: 'Untergrund', softsand: 'weicher Sand', outside: 'außerhalb',
     arrived: a => `Ziel erreicht nach ${a} m`, tipped: 'Umgekippt', drivekeys: 'Fahren', shift: 'Umschalt', faster: 'Schneller', packed: 'Heruntergeladen: ', loading: 'Generator wird geladen' },
-  en: { preset: 'Preset', region: 'Region', more: 'More parameters', make: 'Generate', natural: 'Surface', height: 'Elevation', hazards: 'Traversability', safe: 'safe', risky: 'risky',
+  en: { preset: 'Preset', region: 'Region', more: 'More parameters', make: 'Generate', task: 'Start and goal', natural: 'Surface', height: 'Elevation', hazards: 'Traversability', safe: 'safe', risky: 'risky',
     impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Save', dice: 'New seed', other: 'Deutsch', parameters: 'Parameters',
     path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Roughness in HiRISE range', contours: 'Contours',
     preview: 'Preview', working: 'Computing', nopath: 'No safe path', saved: 'Saved: ', writing: 'Writing files', reset: 'Reset',
     offline: 'No connection to the program', start: 'Start', goal: 'Goal', testdrive: 'Test drive', made: 'Generated', realplace: 'Real place', onmap: 'Open map', random: 'Random place',
-    useplace: 'Apply', close: 'Close', loadmodel: 'Loading elevation model', known: 'Known places', pickarea: 'Select an area with an elevation model', east: 'E', searching: 'Searching',
+    useplace: 'Apply', close: 'Close', loadmodel: 'Loading elevation model', known: 'Known places', guess: 'estimated', pickarea: 'Select a place (orange: HiRISE elevation model)', east: 'E', measured: 'measured (HiRISE)', estimated: 'estimated from global elevation model', altitude: 'elevation', slope: 'slope', searching: 'Searching',
     nodata: 'No elevation data at this point', camera: 'Camera', chase: 'Chase', front: 'Front camera', free: 'Free', lidar: 'LiDAR', inset: 'Inset', points: 'Point cloud', terrain: 'Off',
     mapped: 'Mapped', upright: 'Set upright', again: 'To start', stop: 'Exit', speed: 'Speed', driven: 'Distance', tilt: 'Tilt', underground: 'Ground', softsand: 'soft sand', outside: 'outside',
     arrived: a => `Goal reached after ${a} m`, tipped: 'Tipped over', drivekeys: 'Drive', shift: 'Shift', faster: 'Faster', packed: 'Downloaded: ', loading: 'Loading generator' },
@@ -71,12 +71,14 @@ function build() {
   $('region').replaceChildren(...info.regions.map(r => new Option(r[0].toUpperCase() + r.slice(1), r)))
   $('region').value = values.region
   $('seed').value = values.seed
+  $('task').checked = values.task
   const inGroup = g => Object.keys(info.fields).filter(k => info.fields[k].group === g).map(field)
   $('main').replaceChildren(...inGroup('main'))
   $('groups').replaceChildren(...Object.keys(info.groups).filter(g => g !== 'main').map(g => {
     const d = document.createElement('details'), s = document.createElement('summary')
     s.textContent = info.groups[g][lang === 'de' ? 0 : 1]
     d.dataset.group = g
+    d.hidden = g === 'task' && !values.task
     d.open = open.includes(g)
     d.append(s, ...inGroup(g))
     return d
@@ -88,11 +90,16 @@ function build() {
 }
 
 $('preset').onchange = () => {
-  const keep = { seed: values.seed, region: values.region, size: values.size, place: values.place }
+  const keep = { seed: values.seed, region: values.region, size: values.size, place: values.place, task: values.task }
   base = { ...info.presets[$('preset').value].values }
   values = { ...base, ...keep }
   build()
   preview()
+}
+$('task').onchange = () => {
+  values.task = $('task').checked
+  document.querySelector('[data-group=task]').hidden = !values.task
+  if (current && !current.preview) make(false)
 }
 $('region').onchange = () => { values.region = $('region').value; preview() }
 $('seed').onchange = () => { values.seed = Math.max(0, Math.floor(+$('seed').value) || 0); $('seed').value = values.seed; preview() }
@@ -124,6 +131,8 @@ const engine = SITE ? {
   models: async () => (await get('models.json')).json(),
   model: product => python('model', product),
   modelPicture: async product => URL.createObjectURL(new Blob([await python('model_picture', product)], { type: 'image/png' })),
+  detail: async (...box) => URL.createObjectURL(new Blob([await python('detail', ...box)], { type: 'image/png' })),
+  globalPlace: (lon, lat) => python('global_place', lon, lat),
   randomPlace: size => python('random_place', size),
   ground: async id => id === 'start' ? (await get('start/ground')).arrayBuffer() : (await python('ground', id)).buffer,
   picture: async (id, name) => id === 'start' ? `start/${name}.png` : URL.createObjectURL(new Blob([await python('picture', id, name)], { type: 'image/png' })),
@@ -143,6 +152,8 @@ const engine = SITE ? {
   models: async () => (await get('/api/models')).json(),
   model: async product => { const r = await fetch('/api/model/' + product), data = await r.json(); if (!r.ok) throw Error(data.error); return data },
   modelPicture: async product => `/api/model/${product}.png`,
+  detail: async (...box) => `/api/detail/${box}.png`,
+  globalPlace: async (lon, lat) => { const r = await fetch(`/api/global/${lon},${lat}`), data = await r.json(); if (!r.ok) throw Error(data.error); return data },
   randomPlace: size => ask('/api/random', { size_m: size }),
   ground: async id => (await get(`/api/terrain/${id}/ground`)).arrayBuffer(),
   picture: async (id, name) => `/api/terrain/${id}/${name}.png`,
@@ -173,7 +184,8 @@ async function make(rough, first = false) {
   try {
     const made = await (first ? engine.first() : engine.make(values, rough))
     await show(made)
-    say(rough ? t('preview') : made.info.task_ok ? '' : t('nopath'), !rough && !made.info.task_ok)
+    const failed = !rough && made.info.task_ok === false
+    say(rough ? t('preview') : failed ? t('nopath') : '', failed)
   } catch (e) { say(e.message === 'no-data' ? t('nodata') : e.message, true) }
   running = false
   $('make').disabled = false
@@ -358,6 +370,16 @@ const surroundings = (() => {
   return { add, driving }
 })()
 
+// Shadows are drawn within reach of a point, the closer the sharper
+function sunlight(x, y, z, reach) {
+  const far = model.half
+  sun.target.position.set(x, y, z)
+  sun.position.set(x - 2.2 * far, y + 1.3 * far, z + 1.7 * far)
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 8 * far })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias = reach / 750
+}
+
 async function show(made) {
   current = made
   const [buffer, colour] = await Promise.all([engine.mesh(made.id), picture()])
@@ -390,9 +412,7 @@ async function show(made) {
   heights.lo.value = lo
   heights.hi.value = hi
   heights.gap.value = nice((hi - lo) / 25)
-  Object.assign(sun.shadow.camera, { left: -half * 1.5, right: half * 1.5, top: half * 1.5, bottom: -half * 1.5, near: 1, far: 8 * half })
-  sun.position.set(-2.2 * half, 1.3 * half, 1.7 * half + mid)
-  sun.shadow.camera.updateProjectionMatrix()
+  sunlight(0, 0, mid, 1.5 * half)
   surroundings.driving(false)
   home()
   $('export').disabled = $('driveStart').disabled = made.preview

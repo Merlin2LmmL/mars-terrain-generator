@@ -129,6 +129,8 @@ const drive = (() => {
   function place(dt) {
     const m = car.state.m, k = ground.size, [x, y, z] = state.p
     rover.pose(car.state, k)
+    const spot = [x, y].map(v => Math.round(v / k) * k)
+    if (spot.join() !== state.lit) { state.lit = spot.join(); sunlight(...spot, z, 6 * k) }
     if (points.length / 3 !== trail.length) {
       trail.length = points.length / 3
       trail.geometry.dispose()
@@ -193,7 +195,7 @@ const drive = (() => {
   }
 
   function reset() {
-    const a = current.task?.start || { x: 0, y: 0, yaw: 0 }, k = ground.size
+    const a = current.task?.start || current.spawn, k = ground.size
     car.put(a.x / k, a.y / k, a.yaw)
     car.run(0.6, 0, 0)
     state = { p: car.state.p.map(v => v * k), distance: 0, speed: 0, lean: 0, under: hazard(a.x, a.y), tipped: 0, arrived: 0, fresh: true }
@@ -246,6 +248,7 @@ const drive = (() => {
     camera.up.set(0, 0, 1)
     orbit.enabled = true
     surroundings.driving(false)
+    if (model) sunlight(0, 0, model.mid, 1.5 * model.half)
     framed = 0
     home()
   }

@@ -39,6 +39,8 @@ aside footer { padding: 12px 16px; border-top: 1px solid var(--line); }
 .pick button { width: 32px; padding: 0; }
 
 #main { margin-top: 14px; }
+#controls > .check { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; }
+.check input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
 .field { display: grid; grid-template-columns: 1fr auto 58px 26px; align-items: center; margin-bottom: 10px; }
 .field .undo { visibility: hidden; height: 20px; padding: 0 6px; border: 0; background: none; color: var(--accent); }
 .field.changed .undo { visibility: visible; }
@@ -74,6 +76,9 @@ i.safe, .mark.safe::before { background: #569660; } i.risky, .mark.risky::before
 
 #mapPanel { position: absolute; inset: 0; z-index: 5; display: grid; grid-template-rows: 1fr auto; background: var(--panel); }
 #map { min-height: 0; background: #7a4a2e; }
+.corner { background: #fff; border: 1px solid #1f5f8b; }
+.area { cursor: move; }
+.spot { border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #1f5f8b, inset 0 0 0 1px #1f5f8b; cursor: move; }
 #mapBar { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-top: 1px solid var(--line); }
 #mapText { flex: 1; font-variant-numeric: tabular-nums; }
 #mapText.error { color: #b3261e; }
