@@ -3,7 +3,7 @@
 const place = (() => {
   const SITES = { 'Perseverance (Jezero)': [77.405, 18.49], 'Curiosity (Gale)': [137.38, -4.72], 'Opportunity (Meridiani)': [-5.527, -1.946], 'Spirit (Gusev)': [175.473, -14.568], 'InSight': [135.623, 4.502],
     'Phoenix': [-125.749, 68.219], 'Zhurong (Utopia)': [109.925, 25.066], 'Pathfinder': [-33.25, 19.09], 'Viking 1': [-47.95, 22.27], 'Viking 2': [134.29, 47.64], 'Oxia Planum': [-24.5, 18.2] }
-  const PLACES = { ...SITES, 'Olympus Mons, Calderarand': [-133.3, 17.32], 'Olympus Mons, Nordhang': [-136.25, 23.27], 'Victoria (Meridiani)': [-5.496, -2.051], 'Valles Marineris, HiRISE': [-69.41, -11.48],
+  const PLACES = { ...SITES, 'Olympus Mons, Pangboche': [-133.3, 17.32], 'Olympus Mons, Nordhang': [-136.25, 23.27], 'Victoria (Meridiani)': [-5.496, -2.051], 'Valles Marineris, HiRISE': [-69.41, -11.48],
     'Mawrth Vallis, HiRISE': [-19.17, 24.25], 'Nili Fossae, HiRISE': [74.61, 21.61] }
   const DEGREE = 3396190 * Math.PI / 180, CLOSE = 17, FAR = 14
   let map, globe, models = [], features = [], outlines, base, layer, sharp, box, corners, centre, side = 0, chosen = null, model = null, asked = 0, mode = 'globe', shown = 'viking'
@@ -243,8 +243,10 @@ const place = (() => {
     $('layer').value = shown
     legend()
   }
-  function use(p) {
+  async function use(p) {
     values.place = `${p.model},${p.lon},${p.lat}`
+    const rocks = (await layers.load('rocks')).nearest(p.lon, p.lat), { lo, hi } = info.fields.rocks
+    if (rocks === rocks) values.rocks = Math.min(hi, Math.max(lo, rocks / 100))
     $('mapPanel').hidden = true
     build()
     make(false)
@@ -269,7 +271,7 @@ const place = (() => {
   }
   $('openMap').onclick = () => show().catch(e => tell(e.message, true))
   $('mapClose').onclick = () => { $('mapPanel').hidden = true }
-  $('mapUse').onclick = () => { values.size = +(side / values.scale).toFixed(4); use(chosen) }
+  $('mapUse').onclick = () => { values.size = +(side / values.scale).toFixed(4); use(chosen).catch(e => tell(e.message, true)) }
   $('mapMode').onclick = e => { if (e.target.dataset.mode && e.target.dataset.mode !== mode) setMode(e.target.dataset.mode) }
   $('layer').onchange = () => { shown = $('layer').value; display() }
   $('raise').oninput = () => { $('raiseBy').textContent = $('raise').value + '×'; globe.exaggerate(+$('raise').value) }
@@ -277,7 +279,7 @@ const place = (() => {
   $('jump').onchange = search
   $('randomPlace').onclick = async () => {
     say(t('searching'))
-    try { use(await engine.randomPlace(metres())) } catch (e) { say(e.message, true) }
+    try { await use(await engine.randomPlace(metres())) } catch (e) { say(e.message, true) }
   }
   return { refresh, show, use, open, choose, approach, setMode, get map() { return map }, get globe() { return globe }, get chosen() { return chosen } }
 })()

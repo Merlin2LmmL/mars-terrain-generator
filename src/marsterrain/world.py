@@ -4,7 +4,7 @@ World(settings) gives the same ground for every window that is cut from it, so a
 built in pieces and drawn coarser in the distance. Metres on Mars, x east, y north, origin at the centre of the terrain.
 """
 from dataclasses import dataclass, replace
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 import numpy as np
 from scipy.ndimage import distance_transform_edt, gaussian_filter, maximum_filter
@@ -20,6 +20,7 @@ COARSE = 0.8            # m; grid for everything that is smoothed over metres
 REACH = 36.0            # m; how far the smoothing looks beyond a window
 NODE = 12.8             # m; grid on which the 200 m elevation model is evaluated
 EDGE = 16.0             # m; transition from a HiRISE model to the global one
+JOIN, FADE = 40.0, 3000.0      # m; grid of the offset between both models, and how far it reaches beyond the HiRISE model
 SMALLEST = 3.3          # m; wider grids do not show ledges, slabs, sand and rocks
 CRATER_CELL, ROCK_CELL = 64.0, 12.8
 LARGEST = 45.0          # m; diameter of the largest crater that is scattered
@@ -128,6 +129,22 @@ class World:
         u, v = np.meshgrid(x, y)
         return hirise.heights(self.product, *mola.to_degrees(u, v, self.lon, self.lat), dx)
 
+    @cached_property
+    def _offset(self):
+        """How much higher the HiRISE model lies than the global one, continued beyond its edges so that both meet without a step."""
+        _, west, south, east, north = next(f for f in hirise.catalog() if f[0] == self.product)
+        degree, reach = np.radians(mola.RADIUS), 2.5 * FADE
+        wide = degree * np.cos(np.radians(min(abs(south), abs(north))))
+        x, y = (_around(np.array(ends), JOIN, int(reach / JOIN)) for ends in (((west - self.lon) * wide, (east - self.lon) * wide), ((south - self.lat) * degree, (north - self.lat) * degree)))
+        gap = self._model(x, y, JOIN)
+        known, (u, v) = ~np.isnan(gap), np.meshgrid(x, y)
+        gap[known] -= self._elevation(u[known], v[known], NODE)
+        away, near = distance_transform_edt(~known, return_indices=True)
+        gap = gap[tuple(near)]
+        far = smoothstep(away * JOIN / 400)
+        gap = (1 - far) * gap + far * gaussian_filter(gap, 200 / JOIN)
+        return Smoothed(x, y, JOIN, dict(offset=self.shift + (gap - self.shift) * np.exp(-(away * JOIN / FADE)**2)))
+
     def _noise_sum(self, x, y, dx, waves, name):
         shown = [(spacing, h) for spacing, h in waves if spacing >= 1.5 * dx]
         if not shown:
@@ -141,16 +158,17 @@ class World:
             steep = np.hypot(*self.tilt)
             along = (x[None, :] * self.tilt[0] + y[:, None] * self.tilt[1]) / max(steep, 1e-9)
             return SWELL * steep * np.sin(along / SWELL) + waves, 1.0, None
-        z, rough = self._estimate(x, y, dx)
-        z = z + rough * waves
-        rough = rough / self.typical
         if self.s.estimated:
-            return z, rough, None
+            z, rough = self._estimate(x, y, dx)
+            return z + rough * waves, rough / self.typical, None
         step = max(1.0, dx)
         pad = int(np.ceil((EDGE + 4) / step)) + 3
         gx, gy = _around(x, step, pad), _around(y, step, pad)
         real = self._model(gx, gy, step)
         gaps = np.isnan(real)
+        if gaps.any():
+            z, rough = self._estimate(x, y, dx)
+            z, rough = z + rough * waves, rough / self.typical
         if gaps.all():
             return z, rough, np.zeros_like(z)
         share = np.ones_like(real)
@@ -163,6 +181,8 @@ class World:
         v, u = (y - gy[0]) / step, (x - gx[0]) / step
         real = resample(real, v, u) - self.start + self._noise_sum(x, y, dx, self.fine, "detail")
         share = np.clip(resample(share, v, u), 0, 1)
+        if not gaps.any():
+            return real, 1.0, share
         return share * real + (1 - share) * z, share + (1 - share) * rough, share
 
     def _estimate(self, x, y, dx):
@@ -172,7 +192,8 @@ class World:
         north, east = np.gradient(z, step)
         rough = self.law(np.hypot(north, east))
         v, u = (y - gy[0]) / step, (x - gx[0]) / step
-        return resample(z, v, u) + self.shift - self.start, resample(rough, v, u)
+        shift = 0 if self.s.estimated else self._offset.grid("offset", x, y)
+        return resample(z, v, u) + shift - self.start, resample(rough, v, u)
 
     # landforms
 

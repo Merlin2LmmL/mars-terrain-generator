@@ -8,6 +8,8 @@ Web version: https://merlin2lmml.github.io/mars-terrain-generator/
 
 ![Choosing a place on Mars](docs/images/globe.jpg)
 
+![Victoria crater](docs/images/landscape.jpg)
+
 ## Installation
 
 Python 3.10 or newer.
@@ -29,7 +31,7 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/mars-terrain batch --count 1000 --task --out runs
 ```
 
-`ui` opens the web interface locally. Real places are chosen there on a globe or a flat map that shows images, elevation, slope, rock abundance, thermal inertia, dust cover index and albedo. Presets are `mixed`, `plain`, `slabs`, `dunes`, `crater` and `boulders`.
+`ui` opens the web interface locally. Real places are chosen there on a globe or a flat map that shows images, elevation, slope, rock abundance, thermal inertia, dust cover index and albedo. *Landscape* shows the land around the terrain. Presets are `mixed`, `plain`, `slabs`, `dunes`, `crater` and `boulders`.
 `--task` adds start, goal and safe path. Terrains without a safe path or with a free straight line are then rejected and the next variant of the seed is used.
 All options with ranges, defaults and sources are listed in [docs/parameters.md](docs/parameters.md).
 The same version, seed and options produce the same terrain. The address of the web version contains them and can be shared as a link.
@@ -49,28 +51,26 @@ The same version, seed and options produce the same terrain. The address of the 
 
 ## Method
 
-Terrain is computed at Mars scale and then reduced, by default 1:5. At this scale the wheels of Perseverance (52.5 cm) correspond to wheels of about 11 cm.
+[docs/method.md](docs/method.md) describes the model, the data, the validation and the limits.
 
-| Component | Basis |
-|---|---|
-| Relief above 4 m | roughness spectrum and slope of HiRISE elevation models from Jezero and Gale |
-| Rock sizes | exponential distribution after Golombek and Rapp (1997), 7 % area by default after Ruesch et al. (2021) |
-| Craters, ripples | published depth, diameter and wavelength ranges |
-| Rock shape, ledges, ripple height, sand cover | assumptions |
-
-The relief was compared with HiRISE windows that were not used for fitting: [Jezero](docs/validation_jezero.md), [Gale](docs/validation_gale.md).
-Rocks, ledges and ripples have not been compared with surface data yet.
+Terrain is computed at Mars scale and then reduced, by default 1:5. The surface is a function of position, so it continues beyond the exported area and can be drawn from single rocks up to a whole volcano.
 
 | Source | Coverage | Measured | Modelled |
 |---|---|---|---|
+| Generated | | roughness spectrum and slope of HiRISE windows from Jezero and Gale | everything |
 | HiRISE elevation models | 1262 areas | shape above about 4 m | smaller features, position of rocks |
-| `global`, MOLA and HRSC (200 m grid) | whole planet | elevation and slope over 600 m | everything else, roughness chosen to match the slope |
+| `global`, MOLA and HRSC (200 m grid) | whole planet | elevation and slope | everything else, roughness chosen to match the slope |
+
+The relief was compared with HiRISE windows that were not used for fitting: [Jezero](docs/validation_jezero.md), [Gale](docs/validation_gale.md).
+Rocks, ledges and ripples have not been compared with surface data yet.
 
 Traversability follows from step height, slope and soft sand for the configured rover. Soft sand is modelled as low friction without sinkage.
 
 ## Test drive
 
 ![Test drive](docs/images/drive.jpg)
+
+The drive is not limited to the exported area. New ground is computed on the way, at real places from the elevation models.
 
 The web interface contains a six-wheeled rover (1:5) with spring suspension, simulated at 480 Hz, and a LiDAR with a field of view of -52° to 7°.
 Sizes and masses are taken from the Gazebo model, the spring rate from the dampers of the real robot (80 g/mm). Damping, motor torque and friction are assumptions.

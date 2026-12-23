@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: Ortner
     given-names: Merlin
-version: 0.3.0
-date-released: 2026-12-23
+version: 0.4.0
+date-released: 2026-12-24
 license: MIT
 repository-code: https://github.com/Merlin2LmmL/mars-terrain-generator
 keywords: [Mars, terrain, rover, SLAM, simulation, Gazebo, HiRISE]
