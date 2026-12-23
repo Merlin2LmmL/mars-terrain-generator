@@ -1,0 +1,284 @@
+const WORDS = {
+  de: { preset: 'Vorlage', region: 'Vorbild', more: 'Mehr Einstellungen', make: 'Erzeugen', natural: 'Natürlich', hazards: 'Gefahren', safe: 'sicher', risky: 'riskant',
+    impassable: 'unpassierbar', export: 'Exportieren', world: 'Weltname', gravity: 'Marsschwerkraft', write: 'Dateien schreiben', dice: 'Neuer Seed', other: 'English',
+    path: 'Sicherer Weg', direct: 'Luftlinie', rocks: 'Steine', relief: 'Höhenunterschied', real: 'Wie echtes Gelände', yes: 'ja', partly: (a, b) => `${a} von ${b} Größen`,
+    preview: 'Grobe Vorschau, Gefahren wirken größer. Genau wird es mit „Erzeugen“.', working: 'Wird berechnet …', nopath: 'Kein sicherer Weg gefunden. Weniger Gefahren oder größere Fläche wählen.',
+    saved: 'Gespeichert in ', writing: 'Dateien werden geschrieben …', assumption: 'Annahme, keine Messung.', source: 'Quelle', reset: 'Zurücksetzen', offline: 'Keine Verbindung zum Programm.' },
+  en: { preset: 'Preset', region: 'Based on', more: 'More settings', make: 'Generate', natural: 'Natural', hazards: 'Hazards', safe: 'safe', risky: 'risky',
+    impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Write files', dice: 'New seed', other: 'Deutsch',
+    path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Like real terrain', yes: 'yes', partly: (a, b) => `${a} of ${b} scales`,
+    preview: 'Rough preview, hazards look larger. Press "Generate" for the exact terrain.', working: 'Computing …', nopath: 'No safe path found. Choose fewer hazards or a larger area.',
+    saved: 'Saved in ', writing: 'Writing files …', assumption: 'Assumption, not measured.', source: 'Source', reset: 'Reset', offline: 'No connection to the program.' },
+}
+const $ = id => document.getElementById(id)
+let lang = localStorage.lang || (navigator.language.startsWith('de') ? 'de' : 'en')
+let info, values, base, current = null, view = 'natural'
+const t = key => WORDS[lang][key]
+const num = (v, digits = 1) => v.toLocaleString(lang, { maximumFractionDigits: digits })
+
+// ---------- settings ----------
+
+function field(key) {
+  const f = info.fields[key], box = document.createElement('div')
+  box.className = 'field'
+  box.innerHTML = '<div class="top"><button class="name"></button><button class="quiet undo">↺</button><input type="number"><span class="unit"></span></div><input type="range"><p class="help" hidden></p>'
+  const [name, undo] = box.querySelectorAll('button'), [number, range] = box.querySelectorAll('input'), help = box.querySelector('.help')
+  name.textContent = f[lang]
+  undo.title = t('reset')
+  box.querySelector('.unit').textContent = f.unit
+  for (const input of [number, range]) {
+    Object.assign(input, { min: f.lo, max: f.hi, step: f.step })
+    input.setAttribute('aria-label', f[lang])
+  }
+  name.onclick = () => { help.hidden = !help.hidden }
+  help.textContent = f['help_' + lang] + ' '
+  if (f.source === 'assumption') help.append(t('assumption'))
+  else {
+    const text = info.sources[f.source], link = text.match(/https?:\S+/)
+    const a = document.createElement(link ? 'a' : 'span')
+    if (link) Object.assign(a, { href: link[0].replace(/[.,]$/, ''), target: '_blank', rel: 'noreferrer' })
+    a.textContent = text.split('). ')[0] + ')'
+    help.append(t('source') + ': ', a)
+  }
+  const show = () => {
+    number.value = range.value = values[key]
+    box.classList.toggle('changed', values[key] !== base[key])
+  }
+  const set = v => {
+    if (Number.isNaN(v)) return show()
+    values[key] = Math.min(f.hi, Math.max(f.lo, v))
+    show()
+    preview()
+  }
+  range.oninput = () => set(+range.value)
+  number.onchange = () => set(parseFloat(number.value))
+  undo.onclick = () => set(base[key])
+  show()
+  return box
+}
+
+function build() {
+  document.documentElement.lang = lang
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t) })
+  $('dice').title = t('dice')
+  $('lang').textContent = t('other')
+  const preset = $('preset').value || 'mixed', open = [...document.querySelectorAll('#groups details[open]')].map(d => d.dataset.group)
+  $('preset').replaceChildren(...Object.entries(info.presets).map(([k, p]) => new Option(p[lang], k)))
+  $('preset').value = preset
+  $('region').replaceChildren(...info.regions.map(r => new Option(r[0].toUpperCase() + r.slice(1), r)))
+  $('region').value = values.region
+  $('seed').value = values.seed
+  const inGroup = g => Object.keys(info.fields).filter(k => info.fields[k].group === g).map(field)
+  $('main').replaceChildren(...inGroup('main'))
+  $('groups').replaceChildren(...Object.keys(info.groups).filter(g => g !== 'main').map(g => {
+    const d = document.createElement('details'), s = document.createElement('summary')
+    s.textContent = info.groups[g][lang === 'de' ? 0 : 1]
+    d.dataset.group = g
+    d.open = open.includes(g)
+    d.append(s, ...inGroup(g))
+    return d
+  }))
+  facts()
+}
+
+$('preset').onchange = () => {
+  const keep = { seed: values.seed, region: values.region, size: values.size }
+  base = { ...info.presets[$('preset').value].values }
+  values = { ...base, ...keep }
+  build()
+  preview()
+}
+$('region').onchange = () => { values.region = $('region').value; preview() }
+$('seed').onchange = () => { values.seed = Math.max(0, Math.floor(+$('seed').value) || 0); $('seed').value = values.seed; preview() }
+$('dice').onclick = () => { values.seed = Math.floor(Math.random() * 1e6); $('seed').value = values.seed; preview() }
+$('lang').onclick = () => { lang = localStorage.lang = lang === 'de' ? 'en' : 'de'; build(); say(current?.preview ? t('preview') : '') }
+
+// ---------- server ----------
+
+async function ask(path, body) {
+  let r
+  try { r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) } catch { throw Error(t('offline')) }
+  const data = await r.json()
+  if (!r.ok) throw Error(data.error)
+  return data
+}
+
+function say(text, error = false) { $('note').textContent = text; $('note').classList.toggle('error', error) }
+
+let timer, running = false, next = null
+function preview() { clearTimeout(timer); timer = setTimeout(() => make(true), 250) }
+async function make(rough) {
+  clearTimeout(timer)
+  if (running) { next = { rough }; return }
+  running = true
+  $('make').disabled = !rough
+  $('export').disabled = true
+  say(t('working'))
+  try {
+    const made = await ask('/api/terrain', { settings: values, preview: rough })
+    await show(made)
+    say(rough ? t('preview') : made.info.task_ok ? '' : t('nopath'), !rough && !made.info.task_ok)
+  } catch (e) { say(e.message, true) }
+  running = false
+  $('make').disabled = false
+  if (next) { const n = next; next = null; make(n.rough) }
+}
+$('make').onclick = () => make(false)
+
+$('export').onclick = () => { $('options').hidden = !$('options').hidden }
+$('options').onsubmit = async e => {
+  e.preventDefault()
+  $('options').hidden = true
+  $('export').disabled = true
+  say(t('writing'))
+  try { say(t('saved') + (await ask('/api/export', { id: current.id, world_name: $('world').value, mars_gravity: $('gravity').checked })).folder) } catch (err) { say(err.message, true) }
+  $('export').disabled = false
+}
+
+function facts() {
+  if (!current) return
+  const r = current.result, k = current.task, about = current.preview ? '≈ ' : '', rows = []
+  if (k) rows.push([t('path'), num(k.safe_path_m) + ' m'], [t('direct'), num(k.straight_line_m) + ' m'])
+  if (!current.preview) rows.push([t('risky'), num(100 * r.risky) + ' %'], [t('impassable'), num(100 * r.impassable) + ' %'])
+  rows.push([t('relief'), num(current.info.relief_m, 2) + ' m'], [t('rocks'), about + num(current.info.rocks, 0)])
+  const checks = Object.values(current.info.real_range), good = checks.filter(c => c.inside).length
+  if (checks.length) rows.push([t('real'), good === checks.length ? t('yes') : t('partly')(good, checks.length)])
+  $('facts').replaceChildren(...rows.map(([a, b]) => {
+    const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd')
+    dt.textContent = a
+    dd.textContent = b
+    d.append(dt, dd)
+    return d
+  }))
+}
+
+// ---------- 3D view ----------
+
+const SKY = 0xc2ab8a
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true })
+renderer.outputEncoding = THREE.sRGBEncoding
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(SKY)
+scene.fog = new THREE.Fog(SKY, 40, 160)
+const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 500)
+camera.up.set(0, 0, 1)
+const orbit = new THREE.OrbitControls(camera, renderer.domElement)
+orbit.maxPolarAngle = Math.PI * 0.495
+orbit.addEventListener('change', draw)
+scene.add(new THREE.HemisphereLight(0xe6dccd, 0x8a7663, 0.7))
+const sun = new THREE.DirectionalLight(0xfff6ea, 0.95)
+sun.castShadow = true
+sun.shadow.mapSize.set(4096, 4096)
+sun.shadow.normalBias = 0.03
+scene.add(sun, sun.target)
+let model = null, framed = 0
+
+function draw() { renderer.render(scene, camera) }
+function resize() {
+  const box = $('view').parentElement
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+  renderer.setSize(box.clientWidth, box.clientHeight, false)
+  camera.aspect = box.clientWidth / box.clientHeight
+  camera.updateProjectionMatrix()
+  draw()
+}
+new ResizeObserver(resize).observe($('view').parentElement)
+
+function texture(name) {
+  return new Promise((done, fail) => new THREE.TextureLoader().load(`/api/terrain/${current.id}/${name}.png`, x => {
+    x.encoding = THREE.sRGBEncoding
+    x.anisotropy = 8
+    done(x)
+  }, undefined, fail))
+}
+
+async function show(made) {
+  current = made
+  const [buffer, colour] = await Promise.all([fetch(`/api/terrain/${made.id}/mesh`).then(r => r.arrayBuffer()), texture(view)])
+  const data = new Float32Array(buffer), n = data[0], step = data[1], half = (n - 1) * step / 2, z = data.subarray(3, 3 + n * n)
+  const ground = new THREE.PlaneGeometry(2 * half, 2 * half, n - 1, n - 1), p = ground.attributes.position.array
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) p[3 * (i * n + j) + 2] = z[(n - 1 - i) * n + j]      // the plane starts at the top row
+  ground.computeVertexNormals()
+  const next = new THREE.Group()
+  const land = new THREE.Mesh(ground, new THREE.MeshLambertMaterial({ map: colour }))
+  next.add(land)
+  const tri = data.subarray(3 + n * n)
+  if (tri.length) {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(tri.slice(), 3))
+    const uv = new Float32Array(tri.length / 3 * 2)       // rocks take their colour from the same picture as the ground
+    for (let i = 0; i < uv.length / 2; i++) { uv[2 * i] = tri[3 * i] / (2 * half) + 0.5; uv[2 * i + 1] = tri[3 * i + 1] / (2 * half) + 0.5 }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    g.computeVertexNormals()
+    next.add(new THREE.Mesh(g, land.material))
+  }
+  next.children.forEach(m => { m.castShadow = m.receiveShadow = true })
+  if (made.task) next.add(...route(made.task, half / 15))
+  if (model) {
+    scene.remove(model)
+    model.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose() })
+  }
+  model = next
+  model.land = land
+  scene.add(model)
+  const mid = z.reduce((a, b) => a + b, 0) / z.length
+  Object.assign(sun.shadow.camera, { left: -half * 1.5, right: half * 1.5, top: half * 1.5, bottom: -half * 1.5, near: 1, far: 8 * half })
+  sun.position.set(-2.2 * half, 1.3 * half, 1.7 * half + mid)
+  sun.shadow.camera.updateProjectionMatrix()
+  scene.fog.near = 3 * half
+  scene.fog.far = 12 * half
+  if (framed !== half) {
+    camera.position.set(-1.1 * half, -1.75 * half, 1.25 * half + mid)
+    orbit.target.set(0, -0.1 * half, mid)
+    orbit.maxDistance = 6 * half
+    orbit.update()
+    framed = half
+  }
+  $('export').disabled = made.preview
+  facts()
+  draw()
+}
+
+function route(task, big) {
+  const line = new THREE.CatmullRomCurve3(task.path.filter((_, i) => i % 3 === 0 || i === task.path.length - 1).map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.06)))
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(line, task.path.length, 0.04 * big, 6), new THREE.MeshBasicMaterial({ color: 0xfdf6e8 }))
+  const pin = (at, colour) => {
+    const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: colour })
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.6), m), ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 14), m)
+    pole.rotation.x = Math.PI / 2
+    pole.position.z = 0.8
+    ball.position.z = 1.8
+    g.add(pole, ball)
+    g.scale.setScalar(big)
+    g.position.set(at.x, at.y, at.z)
+    return g
+  }
+  const rover = new THREE.Mesh(new THREE.BoxGeometry(values.rover_length, values.rover_width, 0.12), new THREE.MeshLambertMaterial({ color: 0xf2f2ee }))
+  rover.position.set(task.start.x, task.start.y, task.start.z + values.wheel + 0.06)
+  rover.rotation.z = task.start.yaw
+  rover.castShadow = true
+  return [tube, pin(task.start, 0x2f7fb8), pin(task.goal, 0xad4a24), rover]
+}
+
+$('tabs').onclick = async e => {
+  if (!e.target.dataset.view) return
+  view = e.target.dataset.view
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b === e.target))
+  $('legend').hidden = view !== 'hazards'
+  if (!model) return
+  const old = model.land.material.map
+  model.land.material.map = await texture(view)
+  old.dispose()
+  draw()
+}
+
+fetch('/api/settings').then(r => r.json()).then(data => {
+  info = data
+  base = { ...info.defaults }
+  values = { ...base }
+  build()
+  resize()
+  make(false)
+}).catch(() => say(t('offline'), true))

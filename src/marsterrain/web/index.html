@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mars Terrain Generator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <header>
+    <h1>Mars Terrain Generator</h1>
+    <button id="lang" class="quiet"></button>
+  </header>
+  <div id="controls">
+    <label class="pick"><span data-t="preset"></span><select id="preset"></select></label>
+    <label class="pick"><span data-t="region"></span><select id="region"></select></label>
+    <div id="main"></div>
+    <details id="more"><summary data-t="more"></summary><div id="groups"></div></details>
+  </div>
+  <footer>
+    <label class="seed"><span>Seed</span><input id="seed" type="number" min="0" step="1"><button id="dice" class="quiet" data-title="dice">⟳</button></label>
+    <button id="make" data-t="make"></button>
+  </footer>
+</aside>
+<main>
+  <canvas id="view"></canvas>
+  <div id="tabs" role="tablist">
+    <button data-view="natural" data-t="natural" class="on"></button>
+    <button data-view="hazards" data-t="hazards"></button>
+  </div>
+  <div id="legend" hidden><i class="safe"></i><span data-t="safe"></span><i class="risky"></i><span data-t="risky"></span><i class="bad"></i><span data-t="impassable"></span></div>
+  <div id="note" role="status"></div>
+  <section id="bar">
+    <dl id="facts"></dl>
+    <div class="export">
+      <button id="export" data-t="export" disabled></button>
+      <form id="options" hidden>
+        <label><span data-t="world"></span><input id="world" value="mars" pattern="[A-Za-z0-9_]+"></label>
+        <label class="check"><input id="gravity" type="checkbox"><span data-t="gravity"></span></label>
+        <button type="submit" data-t="write"></button>
+      </form>
+    </div>
+  </section>
+</main>
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

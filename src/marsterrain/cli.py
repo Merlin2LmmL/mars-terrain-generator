@@ -1,6 +1,8 @@
-"""mars-terrain generate | batch"""
+"""mars-terrain ui | generate | batch"""
 import argparse
 import csv
+import multiprocessing
+import os
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -34,9 +36,23 @@ def make_one(job):
                 risky=r["result"]["risky"], safe_path_m=task.get("safe_path_m"), straight_line_m=task.get("straight_line_m"), rocks=t.info["rocks"])
 
 
+def single_thread():
+    from . import relief
+    relief.WORKERS = 1
+
+
+def pool(jobs=None):
+    return ProcessPoolExecutor(jobs or max(1, os.cpu_count() // 2), multiprocessing.get_context("spawn"), single_thread)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="mars-terrain", description="Mars-like terrain for rover simulation")
     sub = p.add_subparsers(dest="command", required=True)
+    u = sub.add_parser("ui", help="web view for adjusting and looking")
+    u.add_argument("--port", type=int, default=8765)
+    u.add_argument("--out", type=Path, default=Path("~/mars-terrains"), help="folder for exports")
+    u.add_argument("--world-name", default="mars", help="name of the Gazebo world")
+    u.add_argument("--no-browser", action="store_true")
     g = sub.add_parser("generate", help="one terrain")
     b = sub.add_parser("batch", help="many terrains with consecutive seeds")
     for q in (g, b):
@@ -44,8 +60,12 @@ def main(argv=None):
         q.add_argument("--seed", type=int, default=1)
         q.add_argument("--out", type=Path, required=True)
     b.add_argument("--count", type=int, required=True)
-    b.add_argument("--jobs", type=int, help="processes, default: all cores")
+    b.add_argument("--jobs", type=int, help="processes, default: half of the threads")
     a = p.parse_args(argv)
+    if a.command == "ui":
+        from .server import serve
+        serve(a.port, a.out, a.world_name, not a.no_browser)
+        return 0
     from .export import EARTH, MARS
     gravity = MARS if a.mars_gravity else EARTH
     try:
@@ -62,9 +82,9 @@ def main(argv=None):
         return 0
     jobs = [(settings_from(a, seed), a.out / f"terrain_{seed:05d}", a.world_name, gravity, True, a.obj) for seed in range(a.seed, a.seed + a.count)]
     a.out.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(a.jobs) as pool, open(a.out / "index.csv", "w", newline="") as f:
+    with pool(a.jobs) as workers, open(a.out / "index.csv", "w", newline="") as f:
         table = None
-        for i, row in enumerate(pool.map(make_one, jobs), 1):
+        for i, row in enumerate(workers.map(make_one, jobs), 1):
             table = table or csv.DictWriter(f, row)
             if i == 1:
                 table.writeheader()
