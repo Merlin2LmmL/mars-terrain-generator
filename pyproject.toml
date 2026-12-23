@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mars-terrain-generator"
 version = "0.1.0"
-description = "Mars-like terrain for rover simulation, fitted to HiRISE and Perseverance data"
+description = "Mars-like terrain with ground truth for rover simulation, fitted to HiRISE elevation models"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}

@@ -62,14 +62,17 @@ def slabs(bed, res, size, rng, where):
     return out
 
 
-def draw_craters(extent, per_hectare, wear, rng, dmin=3.0, dmax=45.0):
-    """Diameters follow N(>D) ~ D^-2. Returns rows of x, y, diameter, wear."""
+def draw_craters(extent, per_hectare, wear, rng, big=0, dmin=3.0, dmax=45.0):
+    """Diameters follow N(>D) ~ D^-2, plus one big crater near the middle. Rows of x, y, diameter, wear."""
     rate = per_hectare * (extent / 100)**2 * (dmin / 5)**-2
     count = rng.poisson(rate)
     u = rng.uniform((dmin / dmax)**2, 1, count)
     d = dmin / np.sqrt(u)
     w = rng.beta(1 + 6 * wear, 1 + 6 * (1 - wear), count)
-    return np.c_[rng.uniform(0, extent, (count, 2)), d, w]
+    table = np.c_[rng.uniform(0, extent, (count, 2)), d, w]
+    if big:
+        table = np.r_[[[*rng.uniform(0.3 * extent, 0.7 * extent, 2), big, wear]], table]
+    return table
 
 
 def crater_depth(d, wear):

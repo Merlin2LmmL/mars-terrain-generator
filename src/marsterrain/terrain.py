@@ -37,17 +37,22 @@ def stream(seed, attempt, name):
     return np.random.default_rng([seed, attempt, zlib.crc32(name.encode())])
 
 
-def build(s, attempt=0):
+def build(s, attempt=0, coarse=1):
+    """coarse > 1 gives a quick preview of the same terrain on a wider grid, without a task."""
     rng = lambda name: stream(s.seed, attempt, name)
-    n = int(round(s.size / s.res)) + 1
-    dx = s.res * s.scale
+    full = int(round(s.size / s.res)) + 1
+    n = (full - 1) // coarse + 1
+    res = s.res * coarse
+    dx = res * s.scale
     extent = s.size * s.scale
 
     freq, psd = relief.draw_spectrum(s.region, rng("spectrum"))
-    base = relief.synth_field(freq, psd * max(s.relief, 1e-6)**2, n, dx, rng("relief"))
+    base = relief.synth_field(freq, psd * max(s.relief, 1e-6)**2, full, dx / coarse, rng("relief"), coarse)
+    tilt = s.relief * relief.draw_tilt(s.region, psd, rng("tilt"))
+    base += (np.arange(n) * dx * tilt[0])[None, :] + (np.arange(n) * dx * tilt[1])[:, None]
 
     bed, step = landforms.ledges(base, dx, s.ledge * (0.4 + 1.2 * s.hazards), s.hazards, rng("ledges"))
-    table = landforms.draw_craters(extent, s.craters, s.crater_wear, rng("crater table"))
+    table = landforms.draw_craters(extent, s.craters, s.crater_wear, rng("crater table"), s.big_crater)
     dz, rim = landforms.craters(n, dx, table, rng("crater shapes"))
     bed = bed + dz
 
@@ -83,7 +88,7 @@ def build(s, attempt=0):
     foot = gaussian_filter(maximum_filter(step * (material != SAND), int(1.5 / dx) | 1), 1.0 / dx)
     weight = np.where(sandy, 0.25, 1.0) + s.clustering * (5 * foot + 6 * rim + 0.6 * (material == BEDROCK))
     weight *= np.exp(0.8 * s.clustering * relief.smooth_noise(n, dx, 18.0, rng("rock patches"), 2))
-    pos = rocks.place(d, weight, dx, rng("rock places"))
+    pos = rocks.place(d, weight, extent, rng("rock places"))
 
     shaping = rng("rock shapes")
     wind = np.radians(s.wind)
@@ -111,13 +116,14 @@ def build(s, attempt=0):
     for r in large:
         r.vertices = r.vertices - [0, 0, low]
         r.vertices, r.x, r.y, r.d = r.vertices / s.scale, r.x / s.scale, r.y / s.scale, r.d / s.scale
-    t = Terrain(s, s.res, ((z - low) / s.scale).astype(np.float32), ((ground - low) / s.scale).astype(np.float32),
+    t = Terrain(s, res, ((z - low) / s.scale).astype(np.float32), ((ground - low) / s.scale).astype(np.float32),
                 material, soft, np.full((n, n), MODELLED, np.uint8), large)
     t.found = hazards.assess(t.z, t.res, s, material, soft)
-    t.task = hazards.plan_task(t.found, t.res, s, rng("task"))
+    if coarse == 1:
+        t.task = hazards.plan_task(t.found, t.res, s, rng("task"))
     t.info = dict(version=__version__, source="generated", region=s.region, attempt=attempt,
                   craters=len(table), rocks=len(bodies), separate_rocks=len(large), rock_share_k=round(float(k), 4),
-                  cliff_share=round(float(cliff.mean()), 4), relief_m=round(float(np.ptp(t.z)), 3))
+                  cliff_share=round(float(cliff.mean()), 4), relief_m=round(float(np.ptp(t.z)), 3), real_range=relief.compare(t, s.region))
     return t
 
 

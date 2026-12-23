@@ -115,25 +115,17 @@ def stamp(z, res, rock):
     return (slice(i0, i1), slice(j0, j1)), mask
 
 
-def place(diameters, weight, res, rng, tries=30):
+def place(diameters, weight, extent, rng, tries=24):
     """Positions for rocks, denser where weight is high. Rocks above 0.6 m keep clear of each other."""
     n = weight.shape[0]
-    cum = np.cumsum(weight.ravel())
-    pos = np.empty((len(diameters), 2))
-    big = []
-
-    def draw(count):
-        c = np.searchsorted(cum, rng.uniform(0, cum[-1], count), side="right")
-        c = np.minimum(c, cum.size - 1)
-        return np.c_[(c % n + rng.uniform(size=count)) * res, (c // n + rng.uniform(size=count)) * res]
-
-    split = int(np.sum(diameters > 0.6))
-    for i in range(split):
-        for _ in range(tries):
-            p = draw(1)[0]
-            if all((p[0] - q[0])**2 + (p[1] - q[1])**2 > (0.5 * (diameters[i] + q[2]))**2 for q in big):
+    options = rng.uniform(0, extent, (len(diameters), tries, 2))
+    cell = np.minimum((options / extent * n).astype(int), n - 1)
+    score = np.log(weight[cell[..., 1], cell[..., 0]] + 1e-12) + rng.gumbel(size=options.shape[:2])
+    pos = options[np.arange(len(diameters)), score.argmax(1)]
+    big = int(np.sum(diameters > 0.6))
+    for i in range(1, big):
+        for p in options[i, np.argsort(-score[i])]:
+            if np.all(np.hypot(*(pos[:i] - p).T) > 0.5 * (diameters[:i] + diameters[i])):
+                pos[i] = p
                 break
-        pos[i] = p
-        big.append((p[0], p[1], diameters[i]))
-    pos[split:] = draw(len(diameters) - split)
     return pos

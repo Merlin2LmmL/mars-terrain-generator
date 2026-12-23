@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+title: "Mars Terrain Generator: Mars-like terrain with ground truth for testing rover navigation"
+type: software
+authors:
+  - family-names: Ortner
+    given-names: Merlin
+version: 0.1.0
+date-released: 2026-12-23
+license: MIT
+repository-code: https://github.com/Merlin2LmmL/mars-terrain-generator
+keywords: [Mars, terrain, rover, SLAM, simulation, Gazebo, HiRISE]
+references:
+  - type: article
+    title: "Synthetic topography from the decameter to the centimeter scale on Mars for scientific and rover operations of the ESA-Roscosmos ExoMars mission"
+    authors: [{family-names: Ruesch, given-names: Ottaviano}, {name: "et al."}]
+    journal: Planetary and Space Science
+    volume: 205
+    year: 2021
+    doi: 10.1016/j.pss.2021.105301

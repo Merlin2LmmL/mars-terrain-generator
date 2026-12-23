@@ -100,6 +100,28 @@ Perseverance ──────┘   (nur wo keine Messung vorliegt)
 - Gemessene Formen über 4 m bleiben unverändert. Ergänzt werden nur Formen darunter.
 - **Es werden keine Klippen oder Krater über 4 m erfunden.**
 - Orte mit Datenlücken oder erkennbaren Fehlern (Kästen, Nahtlinien, glatte Facetten) werden abgelehnt oder markiert.
+- **Große Steine aus dem Foto:** Zum Höhenmodell gibt es ein HiRISE-Foto mit 25 cm je Pixel. Steine ab etwa 1–1,5 m werden über ihren Schatten gefunden und an der echten Stelle gesetzt, Herkunft „gemessen“. Kleinere folgen weiter der Verteilung.
+
+**Regeln für das Kleine:** Aus den Perseverance-Daten wird bestimmt, wie Steinanteil, Kantenhöhe und Rippel mit dem zusammenhängen, was der Satellit am selben Ort sieht (Neigung, Rauheit, Helligkeit). Mit diesen Regeln wird jeder andere Ort aufgefüllt.
+- Zuerst einfache, erklärbare Zusammenhänge, kein neuronales Netz: Es gibt nur rund 315 Messtage, viele davon fast am selben Ort.
+- Prüfung: An zurückgehaltenen Haltepunkten von Perseverance wird das Gelände nur aus Satellitendaten erzeugt und mit den Bodendaten verglichen.
+- Das Ergebnis ist statistisch richtig, nicht Stein für Stein. Die Regeln stammen aus Jezero, ihre Übertragung auf andere Orte ist eine Annahme und steht so im Protokoll.
+
+**Orte ohne HiRISE-Höhenmodell:** Drei Stufen, die Stufe steht gut sichtbar beim Gelände.
+
+| Stufe | Daten | Was echt ist |
+|---|---|---|
+| gemessen | HiRISE-Höhenmodell, 1–2 m | Formen ab etwa 4 m |
+| teils gemessen | CTX-Höhenmodell (etwa 20 m, nur Teile, noch zu prüfen), CTX-Mosaik (5 m, 99,5 % des Mars) | Hänge und größere Formen |
+| typisch für die Gegend | MOLA/HRSC (200 m, ganzer Mars), Wärmebilder von THEMIS (noch zu prüfen) | nur Neigung und Untergrund |
+
+Ein Gelände von 150 × 150 m ist kleiner als ein Punkt der weltweiten Höhenkarte. Die weltweiten Daten können deshalb nur die Regeln steuern (Neigung, Fels oder Sand), nicht die Form liefern.
+
+**Erweiterung nach Version 1.0: Höhen aus Fotos**
+- Wo es nur ein Foto gibt, schätzt ein neuronales Netz die Höhe aus dem Bild. Trainiert wird mit Paaren aus HiRISE-Foto und Höhenmodell, geprüft an Modellen, die das Netz nie gesehen hat. Vorbild: MADNet (Tao et al. 2021), vor Verwendung nachlesen.
+- Eigene Herkunft „geschätzt“, nie „gemessen“. Der gemessene Fehler steht im Protokoll.
+- Grenze: Ein Foto zeigt Helligkeit, nicht Höhe. Dunkler Sand und Schatten sind nicht immer zu unterscheiden, unter 25 cm ist nichts zu sehen.
+- Steine und Kleinformen kommen weiter aus Formeln mit Quelle. Die Messfahrten hängen nicht von dieser Erweiterung ab.
 
 ### 6.3 Perseverance
 - Karte mit der Fahrstrecke. Standort anklicken oder zufällig ziehen.
@@ -142,7 +164,7 @@ Verglichen werden generierte Gelände mit echten Ausschnitten, die beim Anpassen
 - Rauheit je Größenstufe (4–64 m aus HiRISE, 20 cm–1 m aus Perseverance, feiner löst das Raster nicht auf). Zwischen 1 und 4 m gibt es keine gute Messung, dieser Bereich wird als Lücke genannt.
 - Verteilung der Neigungen
 - Verhältnis von Kuppen zu Senken
-- Steine: Größenverteilung gegen die Formel, dazu unabhängig an drei Perseverance-Standorten gezählt (Programm schlägt Steine vor, Merlin korrigiert)
+- Steine: Größenverteilung gegen die Formel, dazu unabhängig an drei Perseverance-Standorten gezählt (Programm markiert Steine, danach Korrektur von Hand)
 
 **Bestanden** ist die Prüfung, wenn sich generierte und echte Ausschnitte nicht stärker unterscheiden als echte Ausschnitte untereinander (Vergleich mit dem 95-%-Bereich echt gegen echt). Geprüft wird eine Menge von Geländen mit Standardeinstellungen, einmal vor und einmal nach dem Verwerfen aus Abschnitt 8, damit die Verzerrung durch die Auswahl sichtbar wird.
 
@@ -215,7 +237,7 @@ Zielwert (nicht gemessen): unter 10 s je Gelände von 30 × 30 m bei 2 cm Raster
 
 - Öffentliches Repository `mars-terrain-generator` unter `Merlin2LmmL`, Lizenz MIT.
 - README auf Englisch mit Bildern (echt neben generiert), Schnellstart in drei Zeilen, Tabelle „gemessen / modelliert / angenommen“, Prüfergebnissen und Grenzen. Methodenbeschreibung auf Englisch und Deutsch, die deutsche als Vorlage für die Seminararbeit.
-- `CITATION.cff`, damit GitHub „Cite this repository“ anzeigt. Für einen festen DOI kann später Zenodo verbunden werden (Anmeldung durch Merlin).
+- `CITATION.cff`, damit GitHub „Cite this repository“ anzeigt. Für einen festen DOI kann später Zenodo verbunden werden (eigene Anmeldung nötig).
 - Versionen: Für die Seminararbeit wird eine feste Version verlinkt, nicht der laufende Stand.
 - Beispieldatensatz mit 20 geprüften Geländen als Release.
 
@@ -223,13 +245,14 @@ Zielwert (nicht gemessen): unter 10 s je Gelände von 30 × 30 m bei 2 cm Raster
 
 1. Gazebo-Vorversuch und Kennwerte aus HiRISE berechnen, dann Kern: große Form, Verfeinerung, Wahrheitskarte, Export, Befehlszeile
 2. Oberfläche mit der Quelle „Generiert“
-3. Satellit mit Karte und Zufallsort
-4. Perseverance mit Karte und Zusammensetzen
-5. Kleinformen an Perseverance anpassen, Prüfbericht, Blindtest
+3. Perseverance mit Karte und Zusammensetzen
+4. Kleinformen und Regeln aus Perseverance bestimmen
+5. Satellit mit Karte und Zufallsort, Auffüllen nach den Regeln, Prüfbericht, Blindtest
 6. Testfahrt im Browser
 7. README, Methodentext, Beispieldatensatz, Version 1.0
+8. Danach, wenn Zeit ist: Orte ohne Höhenmodell mit neuronalem Netz
 
-Abgabe der Seminararbeit ist der 1. November 2027. Für die Arbeit nötig sind die Schritte 1, 2, 4 und 5, der Rest ist Zugabe und kann bei Zeitnot warten.
+Abgabe der Seminararbeit ist der 1. November 2027. Für die Arbeit nötig sind die Schritte 1 bis 4 und der Prüfbericht aus Schritt 5, der Rest ist Zugabe und kann bei Zeitnot warten.
 
 Nach jedem Schritt gibt es etwas zum Ansehen. Das Aussehen wird schon nach Schritt 1 an echten Bildern gemessen, nicht erst am Ende.
 

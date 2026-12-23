@@ -32,6 +32,7 @@ FIELDS = {
     "clustering": Field("rocks", 0, 1, 0.05, "", "Häufung", "Clustering", "Wie stark sich Steine an Stufen und Kraterrändern sammeln.", "How strongly rocks gather at ledges and crater rims.", "golombek2021"),
 
     "craters": Field("craters", 0, 6, 0.1, "/ha", "Krater", "Craters", "Krater über 5 m Durchmesser je Hektar auf dem Mars.", "Craters above 5 m diameter per hectare on Mars."),
+    "big_crater": Field("craters", 0, 200, 5, "m", "Großer Krater", "Large crater", "Durchmesser eines zusätzlichen Kraters, dessen Rand durchs Gelände läuft. 0 = keiner.", "Diameter of one extra crater whose rim crosses the terrain. 0 = none."),
     "crater_wear": Field("craters", 0, 1, 0.05, "", "Verwitterung", "Degradation", "0 = frisch (Tiefe 0,2 × Durchmesser), 1 = fast eingeebnet.", "0 = fresh (depth 0.2 × diameter), 1 = almost levelled.", "daubar2014"),
 
     "wind": Field("sand", 0, 360, 5, "°", "Windrichtung", "Wind direction", "Richtung, in die der Wind weht.", "Direction the wind blows towards."),
@@ -79,6 +80,7 @@ class Settings:
     burial: float = 0.35
     clustering: float = 0.6
     craters: float = 1.0
+    big_crater: float = 0
     crater_wear: float = 0.75
     wind: float = 60
     ripple_length: float = 2.6
@@ -131,7 +133,7 @@ PRESETS = {
     "plain": dict(de="Ebene", en="Plain", values=dict(rocks=0.05, relief=0.8, sand=0.45, hazards=0.25, bedrock=0.1, ledge=0.8)),
     "slabs": dict(de="Felsplatten", en="Rock slabs", values=dict(rocks=0.06, sand=0.2, hazards=0.6, bedrock=0.65, ledge=1.8)),
     "dunes": dict(de="Dünenfeld", en="Dune field", values=dict(rocks=0.03, sand=0.75, hazards=0.5, bedrock=0.15, ripple_length=6.0, ripple_height=0.08, soft=0.5, craters=0.4)),
-    "crater": dict(de="Kraterrand", en="Crater rim", values=dict(rocks=0.10, relief=1.3, sand=0.3, hazards=0.6, craters=3.5, crater_wear=0.45)),
+    "crater": dict(de="Kraterrand", en="Crater rim", values=dict(rocks=0.10, relief=1.3, sand=0.3, hazards=0.6, craters=2.5, big_crater=90, crater_wear=0.5)),
     "boulders": dict(de="Blockfeld", en="Boulder field", values=dict(rocks=0.18, sand=0.2, hazards=0.4, rock_max=4.0, clustering=0.8)),
 }
 

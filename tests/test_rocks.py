@@ -38,5 +38,5 @@ def test_faces_point_outwards():
 def test_rocks_gather_where_the_weight_is():
     w = np.ones((100, 100))
     w[:, 50:] = 9
-    p = rocks.place(np.full(4000, 0.2), w, 1.0, np.random.default_rng(0))
+    p = rocks.place(np.full(4000, 0.2), w, 100, np.random.default_rng(0))
     assert np.mean(p[:, 0] > 50) == pytest.approx(0.9, abs=0.02)

@@ -171,7 +171,7 @@ def task_dict(t):
     return dict(start=place(a) | dict(yaw=round(float(np.arctan2(first[1], first[0])), 3)), goal=place(b),
                 safe_path_m=round(float(t.task.length), 2), straight_line_m=round(float(t.task.direct), 2),
                 straight_line_blocked=t.task.direct_blocked,
-                path=[[round(float(v), 2) for v in p - half] for p in t.task.path])
+                path=[[round(float(v), 2) for v in (p[0] - half, p[1] - half, height(t, *p))] for p in t.task.path])
 
 
 def height(t, x, y):

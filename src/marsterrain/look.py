@@ -24,7 +24,7 @@ def colours(t):
     c = c * (1 - dusty) + DUST * dusty
     grain = rng.standard_normal((n, n))
     gravel = (grain > 2.2) & (m != SAND) & (m != ROCK)
-    c *= (1 + 0.035 * grain + 0.05 * smooth_noise(n, dx, 3, rng, 2))[..., None]
+    c *= (1 + 0.035 * grain + 0.03 * smooth_noise(n, dx, 3, rng, 3))[..., None]
     c[gravel] *= 0.82
     return np.clip(c, 0, 1)
 

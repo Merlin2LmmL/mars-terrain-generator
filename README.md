@@ -1,0 +1,79 @@
+# Mars Terrain Generator
+
+Mars-like terrain for testing rover navigation and SLAM in simulation. Every terrain comes with a **truth map**: which spots
+a given rover can cross, which are risky, which are impassable, and why. Each one also comes with a start, a goal and a known safe path.
+
+![Rover view of a generated terrain](docs/images/rover.jpg)
+
+| Colours | Truth map |
+|---|---|
+| ![Terrain from above](docs/images/view.jpg) | ![Truth map](docs/images/classes.jpg) |
+
+*Green: safe. Yellow: risky. Red: impassable.*
+
+## What makes it realistic
+
+- **Large shape:** roughness and tilt are measured on real windows of HiRISE elevation models (Jezero and Gale crater), and each terrain
+  draws its own values from them. Models left out of the fitting serve as a test: [Jezero](docs/validation_jezero.md), [Gale](docs/validation_gale.md).
+- **Rocks:** sizes follow the exponential law of Golombek & Rapp (1997). The default share of the area, 7 %, is the value Ruesch et al. (2021) found for Oxia Planum.
+- **Craters, ripples, bedrock:** shapes and sizes follow published measurements where these exist.
+- **Honest about gaps:** every setting has a source or is marked as an assumption, in the program and in the report of each terrain.
+
+All laws are computed at Mars size. The result is then scaled down, by default 1:5, which matches a small rover with 11 cm wheels to Perseverance.
+
+## Install
+
+```
+git clone https://github.com/Merlin2LmmL/mars-terrain-generator
+cd mars-terrain-generator
+python3 -m venv .venv && .venv/bin/pip install -e .
+```
+
+## Use
+
+```
+.venv/bin/mars-terrain ui
+```
+
+opens a view in the browser (English and German). Five sliders cover most needs, everything else is under "More settings".
+
+![Web view](docs/images/ui.jpg)
+
+Without the browser:
+
+```
+.venv/bin/mars-terrain generate --seed 1 --out my_terrain
+.venv/bin/mars-terrain generate --preset crater --size 20 --rocks 0.1 --out crater
+.venv/bin/mars-terrain batch --count 1000 --out runs
+```
+
+The same seed and settings always give the same terrain. `mars-terrain generate --help` lists all settings.
+Presets: `mixed`, `plain`, `slabs`, `dunes`, `crater`, `boulders`.
+
+## What you get
+
+| File | Content |
+|---|---|
+| `world.sdf` | world for Gazebo Sim, tested with Gazebo Harmonic |
+| `meshes/terrain.glb` | textured surface as glTF, tested with Gazebo and Blender, readable by most 3D programs and engines |
+| `meshes/*.stl` | collision meshes: firm ground, soft sand, rocks |
+| `height.png` | 16-bit height map, scale in `report.json` |
+| `truth.npz` | height, slope, step height, class, kind of hazard, material, measured or modelled |
+| `rocks.csv` | position and size of every separate rock |
+| `supports.csv` | heights on a 40 cm grid, for building the terrain for real |
+| `report.json`, `report.md` | all settings, sources, assumptions, task and path |
+
+`python scripts/check_gazebo.py my_terrain` loads a terrain in Gazebo and compares a LiDAR scan with the truth map.
+
+## Limits
+
+- "Safe" and "impassable" follow from step height, slope and soft sand for the rover size you enter. They are computed, not driven.
+- HiRISE shows no detail below about 4 m. Smaller shapes are modelled, not measured.
+- Soft sand is a surface with low friction. Wheels do not sink in.
+- Colours are for the eye only.
+
+## Cite
+
+See [CITATION.cff](CITATION.cff), or use "Cite this repository" on GitHub. Please also cite the sources named in the report of your terrain.
+
+Data: HiRISE elevation models by NASA/JPL/University of Arizona/USGS, [doi:10.5066/P9VQTS7V](https://doi.org/10.5066/P9VQTS7V). Code: MIT.

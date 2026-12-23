@@ -15,6 +15,15 @@ def test_same_seed_same_terrain():
     assert not np.array_equal(a.z, terrain.build(Settings(seed=6, **SMALL)).z)
 
 
+def test_preview_shows_the_same_terrain():
+    s = Settings(seed=5, size=12, rocks=0, res=0.02)
+    fine, rough = terrain.build(s), terrain.build(s, coarse=3)
+    assert rough.z.shape == (201, 201) and rough.task is None
+    d = fine.z[::3, ::3] - rough.z
+    assert np.std(d) < 0.12 * np.std(fine.z)
+    assert np.mean(fine.material[::3, ::3] == rough.material) > 0.93
+
+
 def test_changing_rocks_keeps_the_hills():
     a, b = (terrain.build(Settings(seed=5, rocks=k, **SMALL)) for k in (0, 0.1))
     assert a.info["rocks"] == 0 and b.info["rocks"] > 20
