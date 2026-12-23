@@ -1,96 +1,129 @@
-"""Reads windows from the HiRISE terrain models published by USGS Astrogeology (CC0, doi:10.5066/P9VQTS7V)."""
+"""Reads the HiRISE terrain models published by USGS Astrogeology (CC0, doi:10.5066/P9VQTS7V)."""
 import json
 import os
-import urllib.error
-import urllib.request
+from functools import lru_cache
+from importlib import resources
 from pathlib import Path
 
 import numpy as np
+from scipy.ndimage import distance_transform_edt, map_coordinates
 
-STAC = "https://stac.astrogeology.usgs.gov/api/collections/mro_hirise_socet_dtms/items?limit=200"
+from .cog import Cog
+from .net import get
+
 BASE = "https://astrogeo-ard.s3-us-west-2.amazonaws.com/mars/mro/hirise/controlled/dtm/"
 CACHE = Path(os.environ.get("MARS_TERRAIN_CACHE", Path.home() / ".cache" / "mars-terrain"))
 GRID = {"A": 0.25, "B": 0.5, "C": 1.0, "D": 2.0}   # fifth letter of the product name
-
-for key, value in dict(GDAL_HTTP_TIMEOUT="300", GDAL_HTTP_CONNECTTIMEOUT="10", GDAL_HTTP_LOW_SPEED_TIME="30", GDAL_HTTP_LOW_SPEED_LIMIT="1000",
-                       GDAL_HTTP_MAX_RETRY="6", GDAL_HTTP_RETRY_DELAY="1", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR").items():
-    os.environ.setdefault(key, value)
-
-_urls = {}
+RADIUS = 3396190.0                                  # m, sphere used by the map projection
 
 
+@lru_cache
 def catalog():
-    """All models as [id, lon_min, lat_min, lon_max, lat_max], cached on disk."""
-    path = CACHE / "footprints.json"
-    if path.exists():
-        return json.loads(path.read_text())
-    out, url = [], STAC
-    while url:
-        with urllib.request.urlopen(url, timeout=60) as r:
-            page = json.load(r)
-        out += [[f["id"], *(round(v, 4) for v in f["bbox"])] for f in page["features"]]
-        url = next((link["href"] for link in page["links"] if link["rel"] == "next"), None)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(out))
-    return out
+    """All models as [id, lon_min, lat_min, lon_max, lat_max] (USGS catalogue, December 2026)."""
+    return json.loads(resources.files("marsterrain").joinpath("data/hirise_models.json").read_text())
 
 
 def grid_spacing(product):
     return GRID.get(product[4])
 
 
-def url(product):
-    """The catalog path lacks the subfolder for some models, so the known variants are tried."""
-    if product not in _urls:
-        p = product.split("_")
-        names = [f"{BASE}{pre}_{p[1]}_{p[2]}_{pre2}_{p[3]}_{p[4]}/{product}.tif"
-                 for pre in ("ESP", "PSP") for pre2 in ("ESP", "PSP")] + [f"{BASE}{product}.tif"]
-        for name in names:
-            try:
-                urllib.request.urlopen(urllib.request.Request(name, method="HEAD"), timeout=20)
-            except urllib.error.HTTPError:
-                continue
-            _urls[product] = name
-            break
-        else:
-            raise FileNotFoundError(f"no file found for {product}")
-    return _urls[product]
-
-
+@lru_cache
 def open_model(product):
-    import rasterio
-    return rasterio.open("/vsicurl/" + url(product))
+    """The catalogue path lacks the subfolder for some models, so the known variants are tried."""
+    if product not in {f[0] for f in catalog()}:
+        raise ValueError(f"unknown HiRISE model: {product}")
+    p = product.split("_")
+    names = [f"{BASE}{a}_{p[1]}_{p[2]}_{b}_{p[3]}_{p[4]}/{product}.tif" for a in ("ESP", "PSP") for b in ("ESP", "PSP")]
+    for name in (*names, f"{BASE}{product}.tif"):
+        try:
+            return Cog(name)
+        except FileNotFoundError:
+            continue
+    raise FileNotFoundError(f"no file found for {product}")
 
 
-def clean(a):
-    z = np.ma.filled(a.astype("float64"), np.nan)
-    z[np.abs(z) > 1e6] = np.nan
-    return z
-
-
-def read_window(ds, col, row, size):
-    """Square window in metres, kept on disk so that nothing is downloaded twice."""
-    from rasterio.windows import Window
-    path = CACHE / "windows" / f"{Path(ds.name).stem}_{col}_{row}_{size}.npy"
+def read_window(product, col, row, width, height):
+    """Heights in m, kept on disk so that nothing is downloaded twice."""
+    size = width if width == height else f"{width}x{height}"
+    path = CACHE / "windows" / f"{product}_{col}_{row}_{size}.npy"
     if not path.exists():
-        z = clean(ds.read(1, window=Window(col, row, size, size), masked=True))
         path.parent.mkdir(parents=True, exist_ok=True)
-        np.save(path, z.astype("float32"))
+        np.save(path, open_model(product).read(col, row, width, height))
     return np.load(path).astype(float)
 
 
 def random_windows(product, size_m, count, rng, tries=8):
     """Yields up to count gap-free square windows (heights in m, grid spacing in m, column, row)."""
-    with open_model(product) as ds:
-        res = ds.res[0]
-        n = int(round(size_m / res))
-        found = 0
-        for _ in range(count * tries):
-            if found == count:
-                return
-            col, row = int(rng.integers(0, ds.width - n)), int(rng.integers(0, ds.height - n))
-            z = read_window(ds, col, row, n)
-            if np.isnan(z).any():
-                continue
-            found += 1
-            yield z, res, col, row
+    ds = open_model(product)
+    n = int(round(size_m / ds.res))
+    found = 0
+    for _ in range(count * tries):
+        if found == count:
+            return
+        col, row = int(rng.integers(0, ds.width - n)), int(rng.integers(0, ds.height - n))
+        z = read_window(product, col, row, n, n)
+        if np.isnan(z).any():
+            continue
+        found += 1
+        yield z, ds.res, col, row
+
+
+def centre(product):
+    _, west, south, east, north = next(f for f in catalog() if f[0] == product)
+    return (west + east) / 2, (south + north) / 2
+
+
+def place(product, lon, lat, size_m, cell=1.0):
+    """Square window around a point: heights in m (row 0 south, column 0 west) and a mask of closed gaps.
+
+    The map projection stretches east-west by 1/cos(latitude). This is undone here, so one cell is cell x cell metres on the ground.
+    """
+    ds = open_model(product)
+    n = int(np.ceil(size_m / cell)) + 1
+    along = (np.arange(n) - (n - 1) / 2) * cell
+    x = np.radians(lon) * RADIUS + along / np.cos(np.radians(lat))
+    y = np.radians(lat) * RADIUS + along
+    col, row = (x - ds.left) / ds.res - 0.5, (ds.top - y) / ds.res - 0.5
+    c0, r0 = int(np.floor(col[0])) - 3, int(np.floor(row[-1])) - 3
+    z = read_window(product, c0, r0, int(np.ceil(col[-1])) + 4 - c0, int(np.ceil(row[0])) + 4 - r0)
+    gaps = np.isnan(z)
+    if gaps.mean() > 0.02:
+        raise ValueError("no-data")
+    if gaps.any():
+        z = z[tuple(distance_transform_edt(gaps, return_distances=False, return_indices=True))]
+    at = np.meshgrid(row - r0, col - c0, indexing="ij")
+    return map_coordinates(z, at, order=3, mode="nearest"), map_coordinates(gaps.astype(float), at, order=1, mode="nearest") > 0.01
+
+
+def random_place(size_m, rng, tries=40):
+    """A random gap-free place in one of the models with a 1 m grid."""
+    models = [f[0] for f in catalog() if grid_spacing(f[0]) == 1.0]
+    for _ in range(tries):
+        product = models[rng.integers(len(models))]
+        _, west, south, east, north = next(f for f in catalog() if f[0] == product)
+        lon, lat = rng.uniform(west, east), rng.uniform(south, north)
+        try:
+            place(product, lon, lat, size_m)
+        except (ValueError, FileNotFoundError):
+            continue
+        return product, round(float(lon), 5), round(float(lat), 5)
+    raise ValueError("no place found, please try again")
+
+
+def overview(product, side=600):
+    """Shaded picture of a whole model (RGBA, first row north) and its bounds in degrees."""
+    ds = open_model(product)
+    level = next((i for i, t in enumerate(ds.levels) if max(t[256][0], t[257][0]) <= 2.2 * side), len(ds.levels) - 1)
+    w, h = ds.levels[level][256][0], ds.levels[level][257][0]
+    z = ds.read(0, 0, w, h, level)
+    cell = ds.res * ds.width / w
+    gy, gx = np.gradient(z, cell)
+    light = (0.5 * -gx + 0.5 * gy + 0.71) / np.sqrt(1 + gx**2 + gy**2)
+    seen = np.isfinite(light)
+    lo, hi = np.percentile(light[seen], [1, 99])
+    grey = np.clip((np.nan_to_num(light) - lo) / (hi - lo), 0, 1)
+    out = np.empty((h, w, 4), np.uint8)
+    out[..., :3] = grey[..., None] * [255, 226, 190]
+    out[..., 3] = 255 * seen
+    deg = np.degrees(1 / RADIUS)
+    return out, [ds.left * deg, (ds.top - ds.height * ds.res) * deg, (ds.left + ds.width * ds.res) * deg, ds.top * deg]
