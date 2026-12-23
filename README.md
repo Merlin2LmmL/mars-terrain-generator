@@ -1,6 +1,6 @@
 # Mars Terrain Generator
 
-Generates Mars-like terrain for rover simulation. Every terrain contains a traversability map for a given rover, a start, a goal and a safe path between them.
+Generates Mars-like terrain for rover simulation. Every terrain contains a traversability map for a given rover, on request also a start, a goal and a safe path between them.
 
 Web version: https://merlin2lmml.github.io/mars-terrain-generator/
 
@@ -23,10 +23,12 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/mars-terrain generate --seed 1 --out my_terrain
 .venv/bin/mars-terrain generate --preset crater --size 20 --rocks 0.1 --out crater
 .venv/bin/mars-terrain generate --place DTEEC_002387_1985_003798_1985_A01,77.405,18.49 --out jezero_delta
-.venv/bin/mars-terrain batch --count 1000 --out runs
+.venv/bin/mars-terrain generate --place global,-69.5,-13.2 --out valles
+.venv/bin/mars-terrain batch --count 1000 --task --out runs
 ```
 
 `ui` opens the web interface locally. Presets are `mixed`, `plain`, `slabs`, `dunes`, `crater` and `boulders`.
+`--task` adds start, goal and safe path. Terrains without a safe path or with a free straight line are then rejected and the next variant of the seed is used.
 All options with ranges, defaults and sources are listed in [docs/parameters.md](docs/parameters.md).
 The same version, seed and options produce the same terrain.
 
@@ -41,7 +43,7 @@ The same version, seed and options produce the same terrain.
 | `truth.npz` | height, slope, step height, class, hazard type, material, origin (measured, interpolated or modelled) |
 | `rocks.csv` | position and size of the rocks |
 | `supports.csv` | heights on a 40 cm grid |
-| `report.json`, `report.md` | options, sources, assumptions, start, goal and path |
+| `report.json`, `report.md` | options, sources, assumptions, a safe spawn point, with `--task` start, goal and path |
 
 ## Method
 
@@ -57,7 +59,10 @@ Terrain is computed at Mars scale and then reduced, by default 1:5. At this scal
 The relief was compared with HiRISE windows that were not used for fitting: [Jezero](docs/validation_jezero.md), [Gale](docs/validation_gale.md).
 Rocks, ledges and ripples have not been compared with surface data yet.
 
-At real places (1262 HiRISE models) the shape above about 4 m is measured. Smaller features are modelled and do not match the actual position of rocks.
+| Source | Coverage | Measured | Modelled |
+|---|---|---|---|
+| HiRISE elevation models | 1262 areas | shape above about 4 m | smaller features, position of rocks |
+| `global`, MOLA and HRSC (200 m grid) | whole planet | elevation and slope over 600 m | everything else, roughness chosen to match the slope |
 
 Traversability follows from step height, slope and soft sand for the configured rover. Soft sand is modelled as low friction without sinkage.
 
@@ -66,7 +71,7 @@ Traversability follows from step height, slope and soft sand for the configured 
 ![Test drive](docs/images/drive.jpg)
 
 The web interface contains a six-wheeled rover (1:5) with spring suspension, simulated at 480 Hz, and a LiDAR with a field of view of -52° to 7°.
-Suspension and masses are taken from the Gazebo model. Motor torque and friction are assumptions.
+Sizes and masses are taken from the Gazebo model, the spring rate from the dampers of the real robot (80 g/mm). Damping, motor torque and friction are assumptions.
 
 | Key | Function |
 |---|---|
@@ -79,7 +84,7 @@ Suspension and masses are taken from the Gazebo model. Motor torque and friction
 
 ## Gazebo and ROS 2
 
-`gz sim my_terrain/world.sdf` opens the world. The start pose is `task.start` in `report.json`.
+`gz sim my_terrain/world.sdf` opens the world. The start pose is `task.start` in `report.json`, without a task `spawn`.
 [examples/luemmelbot.launch.py](examples/luemmelbot.launch.py) loads a terrain together with a robot, 3D SLAM (RTAB-Map) and RViz.
 `python scripts/check_gazebo.py my_terrain` compares a simulated LiDAR scan with the truth map.
 
@@ -87,8 +92,8 @@ Suspension and masses are taken from the Gazebo model. Motor torque and friction
 
 See [CITATION.cff](CITATION.cff). Sources of the individual parameters are listed in the report of each terrain.
 
-HiRISE elevation models: NASA/JPL/University of Arizona/USGS, [doi:10.5066/P9VQTS7V](https://doi.org/10.5066/P9VQTS7V). Map: NASA/JPL Mars Trek.
+HiRISE elevation models: NASA/JPL/University of Arizona/USGS, [doi:10.5066/P9VQTS7V](https://doi.org/10.5066/P9VQTS7V). Global elevation model: [Fergason et al. (2018)](https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m). Map: NASA/JPL Mars Trek.
 
 ## License
 
-MIT. Includes three.js (MIT) and Leaflet (BSD-2-Clause).
+MIT. Includes three.js (MIT) and Leaflet (BSD-2-Clause). The rover model `web/lib/rover.bin` is derived from the LümmelBot CAD of DBG-Robots (GPL-2.0).
