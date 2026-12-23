@@ -1,0 +1,190 @@
+// Test drive: a simple rover on the terrain. It shows and checks the hazard map, it does not replace a physics simulation.
+const drive = (() => {
+  const SOFT_SAND = 4, TIPPED = 45, SOFT_SLIP = 0.6       // slip in soft sand is an assumption
+  let ground = null, rover, trail, guide = new THREE.Group(), points, state, keys = new Set(), touch = {}, frame = 0, last = 0, look = 'follow'
+
+  const at = (x, y) => {
+    const { n, step, half, z } = ground
+    const u = Math.min(n - 1.001, Math.max(0, (x + half) / step)), v = Math.min(n - 1.001, Math.max(0, (y + half) / step))
+    const j = Math.floor(u), i = Math.floor(v), a = u - j, b = v - i, k = i * n + j
+    return (z[k] * (1 - a) + z[k + 1] * a) * (1 - b) + (z[k + n] * (1 - a) + z[k + n + 1] * a) * b
+  }
+  const hazard = (x, y) => {
+    const { n, step, half, code } = ground, c = i => Math.min(n - 1, Math.max(0, Math.round((i + half) / step)))
+    const v = code[c(y) * n + c(x)]
+    return { level: v % 4, kind: Math.floor(v / 4) }
+  }
+  const wheels = p => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([f, s]) => {
+    const l = f * ground.length / 2, w = s * ground.width / 2, c = Math.cos(p.yaw), d = Math.sin(p.yaw)
+    return [p.x + l * c - w * d, p.y + l * d + w * c]
+  })
+
+  // Body on its four wheels: height, pitch (nose up) and roll (left side up)
+  function pose(p) {
+    const [fl, fr, rl, rr] = wheels(p).map(w => at(...w))
+    return { z: (fl + fr + rl + rr) / 4, pitch: Math.atan2((fl + fr - rl - rr) / 2, ground.length), roll: Math.atan2((fl + rl - fr - rr) / 2, ground.width) }
+  }
+  const tilt = q => Math.acos(Math.cos(q.pitch) * Math.cos(q.roll)) * 180 / Math.PI
+
+  function advance(dt, throttle, turn) {
+    const s = state, limit = values.step_limit
+    if (s.over) return
+    s.time += dt
+    const speed = ground.length * 2.5, rate = 1.6
+    s.v += Math.max(-3 * speed * dt, Math.min(3 * speed * dt, throttle * speed - s.v))
+    s.w += Math.max(-8 * dt, Math.min(8 * dt, turn * rate - s.w))
+    const spots = wheels(s), soft = spots.filter(w => hazard(...w).kind === SOFT_SAND).length / 4
+    s.note = soft && Math.abs(s.v) > 0.01 ? 'slip' : ''
+    const go = s.v * (1 - SOFT_SLIP * soft), next = { x: s.x + go * dt * Math.cos(s.yaw), y: s.y + go * dt * Math.sin(s.yaw), yaw: s.yaw + s.w * dt }
+    const r = values.wheel / 2 * Math.sign(go), c = Math.cos(next.yaw), d = Math.sin(next.yaw)
+    const rise = wheels(next).map(([x, y], i) => at(x + r * c, y + r * d) - at(...spots[i]))
+    const edge = wheels(next).some(w => Math.max(Math.abs(w[0]), Math.abs(w[1])) > ground.half - 0.02)
+    if (edge) s.note = 'edge'
+    else if (Math.max(...rise) > limit) s.note = 'high'
+    else if (Math.min(...rise) < -limit) s.note = 'deep'
+    if (['edge', 'high', 'deep'].includes(s.note)) { s.v = 0; s.blocked += dt } else {
+      s.distance += Math.hypot(next.x - s.x, next.y - s.y)
+      Object.assign(s, next)
+    }
+    let q = pose(s)
+    const lean = tilt(q)
+    if (lean > values.slope_limit) {
+      s.note = 'steep'
+      const e = 0.05, gx = (at(s.x + e, s.y) - at(s.x - e, s.y)) / (2 * e), gy = (at(s.x, s.y + e) - at(s.x, s.y - e)) / (2 * e), g = Math.hypot(gx, gy) || 1
+      const slide = speed * Math.sin((lean - values.slope_limit) * Math.PI / 180) * 2 * dt, m = ground.half - ground.length
+      s.x = Math.max(-m, Math.min(m, s.x - gx / g * slide))
+      s.y = Math.max(-m, Math.min(m, s.y - gy / g * slide))
+      q = pose(s)
+    }
+    if (lean > TIPPED) { s.note = 'tipped'; s.over = true }
+    if (current.task && Math.hypot(s.x - current.task.goal.x, s.y - current.task.goal.y) < ground.length) { s.note = 'goal'; s.over = true }
+    Object.assign(s, q, { lean, under: hazard(s.x, s.y).level })
+    const n = points.length / 3
+    if (Math.hypot(s.x - points[3 * n - 3], s.y - points[3 * n - 2]) > 0.1) points.push(s.x, s.y, s.z + 0.05)
+  }
+
+  function build() {
+    const g = new THREE.Group(), L = ground.length, W = ground.width, r = values.wheel / 2
+    const paint = c => new THREE.MeshLambertMaterial({ color: new THREE.Color(c).convertSRGBToLinear() })
+    const part = (shape, colour, x, y, z) => { const m = new THREE.Mesh(shape, paint(colour)); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m }
+    part(new THREE.BoxGeometry(L * 0.95, W * 0.6, r * 1.3), 0xe9e6df, 0, 0, r * 1.8)
+    part(new THREE.BoxGeometry(L * 0.3, W * 0.4, r * 0.5), 0x3b3f45, -L * 0.2, 0, r * 2.7)
+    part(new THREE.CylinderGeometry(r * 0.55, r * 0.55, r * 0.9, 20), 0x23272c, L * 0.18, 0, r * 3).rotation.x = Math.PI / 2
+    for (const f of [1, -1]) for (const s of [1, -1]) part(new THREE.CylinderGeometry(r, r, W * 0.18, 22), 0x2b2724, f * L / 2, s * W / 2, r)
+    return g
+  }
+
+  function place() {
+    const s = state
+    rover.position.set(s.x, s.y, s.z)
+    rover.rotation.set(s.roll, -s.pitch, s.yaw, 'ZYX')
+    const line = new THREE.BufferGeometry()
+    line.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    trail.geometry.dispose()
+    trail.geometry = line
+    const c = Math.cos(s.yaw), d = Math.sin(s.yaw), k = ground.length
+    if (look === 'follow') {
+      const eye = new THREE.Vector3(s.x - 4.2 * k * c, s.y - 4.2 * k * d, 0)
+      eye.z = Math.max(s.z + 2.1 * k, at(eye.x, eye.y) + 0.8 * k)
+      camera.position.lerp(eye, state.fresh ? 1 : 0.12)
+      camera.lookAt(s.x + 1.5 * k * c, s.y + 1.5 * k * d, s.z + 0.3 * k)
+    } else if (look === 'rover') {
+      camera.position.set(s.x + 0.3 * k * c, s.y + 0.3 * k * d, s.z + values.wheel * 1.9)
+      camera.lookAt(s.x + 5 * k * c, s.y + 5 * k * d, s.z + values.wheel * 1.4 + 5 * k * Math.tan(s.pitch) * 0.6)
+    } else orbit.target.set(s.x, s.y, s.z)
+    state.fresh = false
+  }
+
+  function report() {
+    const s = state, rows = [[t('driven'), num(s.distance) + ' m'], [t('tilt'), num(s.lean, 0) + '°'], [t('underground'), t(['safe', 'risky', 'impassable'][s.under])]]
+    $('driveFacts').textContent = rows.map(r => r.join(' ')).join('   ')
+    $('driveNote').textContent = s.note === 'goal' ? t('arrived')(num(s.distance), num(current.task.safe_path_m)) : s.note ? t('drive_' + s.note) : ''
+    $('driveNote').className = s.note === 'goal' ? 'good' : s.note ? 'warn' : ''
+  }
+
+  function input() {
+    const on = (...k) => k.some(x => keys.has(x) || touch[x]), pad = [...(navigator.getGamepads?.() || [])].find(Boolean), dead = v => Math.abs(v) < 0.12 ? 0 : v
+    let throttle = on('w', 'arrowup') - on('s', 'arrowdown'), turn = on('a', 'arrowleft') - on('d', 'arrowright')
+    if (pad) { throttle ||= -dead(pad.axes[1]); turn ||= -dead(pad.axes[0]) }
+    return [throttle, turn]
+  }
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0)
+    last = now
+    advance(dt, ...input())
+    place()
+    report()
+    if (look === 'free') orbit.update()
+    draw()
+    frame = requestAnimationFrame(tick)
+  }
+
+  function reset() {
+    const a = current.task?.start || { x: 0, y: 0, yaw: 0 }
+    state = { x: a.x, y: a.y, yaw: a.yaw, v: 0, w: 0, distance: 0, time: 0, blocked: 0, note: '', over: false, fresh: true, lean: 0, under: 0 }
+    Object.assign(state, pose(state))
+    points = [state.x, state.y, state.z + 0.05]
+  }
+  async function start() {
+    stop()
+    const data = new Float32Array(await engine.ground(current.id)), n = data[0], step = data[1]
+    ground = { n, step, half: (n - 1) * step / 2, z: data.subarray(2, 2 + n * n), code: data.subarray(2 + n * n), length: values.rover_length, width: values.rover_width }
+    reset()
+    rover = build()
+    trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(0x2f7fb8).convertSRGBToLinear() }))
+    trail.frustumCulled = false
+    scene.add(rover, trail)
+    model.marks?.forEach(m => { m.visible = false })
+    if (current.task) {
+      guide = new THREE.Line(new THREE.BufferGeometry().setFromPoints(current.task.path.map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.03))), new THREE.LineBasicMaterial({ color: 0xffffff }))
+      scene.add(guide)
+      model.marks[2].visible = true
+    }
+    document.activeElement?.blur()
+    $('drive').hidden = false
+    document.body.classList.add('driving')
+    orbit.enabled = look === 'free'
+    last = performance.now()
+    frame = requestAnimationFrame(tick)
+  }
+  function stop() {
+    if (!ground) return
+    cancelAnimationFrame(frame)
+    scene.remove(rover, trail, guide)
+    model?.marks?.forEach(m => { m.visible = true })
+    ground = null
+    keys.clear()
+    $('drive').hidden = true
+    document.body.classList.remove('driving')
+    orbit.enabled = true
+    framed = 0
+    home()
+  }
+  function change() {
+    look = { follow: 'rover', rover: 'free', free: 'follow' }[look]
+    orbit.enabled = look === 'free'
+    if (look === 'free') camera.position.set(state.x - 2, state.y - 2, state.z + 2.5)
+    state.fresh = true
+  }
+
+  const DRIVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
+  addEventListener('keydown', e => {
+    if (!ground || /INPUT|SELECT/.test(e.target.tagName)) return
+    const k = e.key.toLowerCase()
+    if (DRIVE_KEYS.includes(k)) { keys.add(k); e.preventDefault() }
+    if (k === 'c') change()
+    if (k === 'r') reset()
+    if (k === 'escape') stop()
+  })
+  addEventListener('keyup', e => keys.delete(e.key.toLowerCase()))
+  addEventListener('blur', () => keys.clear())
+  document.querySelectorAll('#pad button').forEach(b => {
+    b.onpointerdown = () => { touch[b.dataset.key] = true }
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => { touch[b.dataset.key] = false }
+  })
+  $('driveCamera').onclick = change
+  $('driveReset').onclick = reset
+  $('driveStop').onclick = stop
+  $('driveStart').onclick = () => start().catch(e => say(e.message, true))
+  return { start, stop, advance, get state() { return state }, get active() { return !!ground } }
+})()
