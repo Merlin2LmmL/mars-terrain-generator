@@ -227,7 +227,7 @@ Zielwert (nicht gemessen): unter 10 s je Gelände von 30 × 30 m bei 2 cm Raster
 
 ## 12. Technik
 
-- Python 3.12 mit numpy, scipy und rasterio für alles, was rechnet. Die Webansicht (three.js, Leaflet) zeigt nur an.
+- Python 3.12 mit numpy und scipy für alles, was rechnet. Die GeoTIFFs liest ein eigenes kleines Modul (`cog.py`), damit echte Orte auch auf der Webseite ohne Server gehen. Die Webansicht (three.js, Leaflet) zeigt nur an.
 - Neues Projekt. Aus dem alten Ordner `Terrain-Generator` werden die Kartenansicht und das Lesen der HiRISE-Ausschnitte übernommen, der Rest nicht. Der alte Ordner bleibt unverändert.
 - Marsdaten werden bei Bedarf direkt von NASA/USGS geladen und lokal zwischengespeichert, nicht im Repository verteilt. Im Repository liegen nur die berechneten Kennwerte und einige kleine Beispielgelände, damit der Generator ohne Internet läuft.
 - **Vorversuch in Gazebo 8.11 (23.12.2026, Laptop):** Als Dreiecksnetz sieht der LiDAR das Gelände (Fehler im Median 5 mm), Körper liegen richtig auf, 2 Mio. Dreiecke laden in 8 s und laufen ohne Rover mit 2,2-facher Echtzeit. Das fertige Gelände läuft mit LiDAR und acht rollenden Kugeln mit 3,2-facher Echtzeit, in Kacheln geteilt nur mit 1,4- bis 2,6-facher. Als Höhenkarte kam innerhalb von 90 s kein LiDAR-Scan. Exportiert wird deshalb ein Netz mit höchstens 2 Mio. Dreiecken.
@@ -247,8 +247,8 @@ Zielwert (nicht gemessen): unter 10 s je Gelände von 30 × 30 m bei 2 cm Raster
 2. Oberfläche mit der Quelle „Generiert“
 3. Perseverance mit Karte und Zusammensetzen
 4. Kleinformen und Regeln aus Perseverance bestimmen
-5. Satellit mit Karte und Zufallsort, Auffüllen nach den Regeln, Prüfbericht, Blindtest
-6. Testfahrt im Browser
+5. Satellit mit Karte und Zufallsort (**fertig**, Kleinformen noch nach den allgemeinen Formeln), Auffüllen nach den Regeln, Prüfbericht, Blindtest
+6. Testfahrt im Browser (**fertig**, ohne eigenen Rover als URDF)
 7. README, Methodentext, Beispieldatensatz, Version 1.0
 8. Danach, wenn Zeit ist: Orte ohne Höhenmodell mit neuronalem Netz
 

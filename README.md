@@ -41,11 +41,27 @@ opens a view in the browser (English and German). Five sliders cover most needs,
 
 ![Web view](docs/images/ui.jpg)
 
+### Real places
+
+Under "Real place" you choose a spot on a map of Mars, or take a random one. There are 1262 areas with a HiRISE elevation model.
+Shapes from about 4 m on Mars are measured and stay as they are. Everything smaller (rocks, ripples, cracks) is modelled, so single rocks are not where they are on Mars.
+The report and `truth.npz` say for each point which of the two it is.
+
+![Map with the river delta in Jezero](docs/images/map.jpg)
+
+### Test drive
+
+"Test drive" puts a simple rover at the start. Drive with W A S D, the arrow keys or a gamepad. It stops at steps that are too high for your rover,
+slides on slopes that are too steep and slips in soft sand. This is for looking at a terrain and its truth map. For measurements use a physics simulation.
+
+![Test drive](docs/images/drive.jpg)
+
 Without the browser:
 
 ```
 .venv/bin/mars-terrain generate --seed 1 --out my_terrain
 .venv/bin/mars-terrain generate --preset crater --size 20 --rocks 0.1 --out crater
+.venv/bin/mars-terrain generate --place DTEEC_002387_1985_003798_1985_A01,77.405,18.49 --out jezero_delta
 .venv/bin/mars-terrain batch --count 1000 --out runs
 ```
 
@@ -85,7 +101,7 @@ Shadows are off for the same reason. Invisible walls keep the robot from driving
 | Rock shape, ledges, ripple height | plausible, mostly assumptions, not yet compared with data from the ground |
 | Hazard classes | follow exactly from the terrain and the rover limits you set |
 
-The terrains are typical for Mars, but they are not real places.
+Generated terrains are typical for Mars, but they are not real places. At a real place the large shape is measured and the small shapes are typical.
 
 ## Limits
 
@@ -98,4 +114,5 @@ The terrains are typical for Mars, but they are not real places.
 
 See [CITATION.cff](CITATION.cff), or use "Cite this repository" on GitHub. Please also cite the sources named in the report of your terrain.
 
-Data: HiRISE elevation models by NASA/JPL/University of Arizona/USGS, [doi:10.5066/P9VQTS7V](https://doi.org/10.5066/P9VQTS7V). Code: MIT.
+Data: HiRISE elevation models by NASA/JPL/University of Arizona/USGS, [doi:10.5066/P9VQTS7V](https://doi.org/10.5066/P9VQTS7V). Map: NASA/JPL Mars Trek.
+Code: MIT. The web view contains three.js (MIT) and Leaflet (BSD-2-Clause).
