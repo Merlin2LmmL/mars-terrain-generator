@@ -19,7 +19,7 @@ class Field:
 
 
 FIELDS = {
-    "size": Field("main", 3, 60, 1, "m", "Größe", "Size", "Kantenlänge des Geländes im Modell.", "Edge length of the model terrain."),
+    "size": Field("main", 3, 200, 1, "m", "Größe", "Size", "Kantenlänge des Geländes im Modell.", "Edge length of the model terrain."),
     "rocks": Field("main", 0, 0.30, 0.01, "", "Steine", "Rocks", "Anteil der Fläche unter Steinen und Felskanten (k*).", "Area share covered by rocks and rock edges (k*).", "ruesch2021"),
     "relief": Field("main", 0, 3, 0.05, "×", "Relief", "Relief", "1 = Höhenunterschiede wie im echten Vorbild.", "1 = height differences as in the real reference.", "hirise"),
     "sand": Field("main", 0, 0.9, 0.05, "", "Sand", "Sand", "Anteil der Fläche mit Sandbedeckung.", "Share of the area covered by sand."),
@@ -63,6 +63,8 @@ GROUPS = {
     "task": ("Aufgabe", "Task"), "grid": ("Maßstab und Raster", "Scale and grid"),
 }
 REGIONS = ("jezero", "gale")
+MOST_CELLS = 4000
+FARTHEST = 1e5
 FROM_DATA = ("relief", "craters", "big_crater", "crater_wear", "ledge")     # come from the measurement at a real place
 
 
@@ -72,6 +74,11 @@ class Settings:
     place: str = ""             # real place: "<HiRISE model or global>,<longitude>,<latitude>", empty for a generated one
     region: str = "jezero"
     task: bool = False          # start, goal and a safe path between them
+    start: str = ""             # own pose "x,y" or "x,y,degrees", metres in the model from the centre
+    goal: str = ""
+    east: float = 0             # where the centre lies on the surface, metres in the model from its origin
+    north: float = 0
+    variant: int = 0            # first variant of the seed that is tried
     size: float = 30
     rocks: float = 0.07
     relief: float = 1.0
@@ -110,10 +117,18 @@ class Settings:
             raise ValueError("task must be true or false")
         if self.place:
             self.location()
+        if not (abs(self.east) <= FARTHEST and abs(self.north) <= FARTHEST):
+            raise ValueError(f"east and north must be between {-FARTHEST:g} and {FARTHEST:g}")
+        for name in ("start", "goal"):
+            p = self.pose(name)
+            if p and max(abs(p[0]), abs(p[1])) > self.size / 2:
+                raise ValueError(f"{name} lies outside the terrain")
         for key, f in FIELDS.items():
             value = getattr(self, key)
             if not f.lo <= value <= f.hi:
                 raise ValueError(f"{key} must be between {f.lo} and {f.hi}, not {value}")
+        if self.size / self.res > MOST_CELLS + 1e-6:
+            raise ValueError(f"at most {MOST_CELLS} cells per side: a size of {self.size:g} m needs res of at least {self.size / MOST_CELLS:g}")
         if self.rock_min >= self.rock_max:
             raise ValueError("rock_min must be smaller than rock_max")
         if self.detour_min >= self.detour_max:
@@ -138,6 +153,24 @@ class Settings:
             return product, float(lon), float(lat)
         except ValueError:
             raise ValueError("place must look like DTEEC_002387_1985_003798_1985_A01,77.45,18.44") from None
+
+    def pose(self, name):
+        """x, y and yaw in degrees (None if not given) of the start or the goal, None if it was not set."""
+        text = getattr(self, name)
+        if not text:
+            return None
+        try:
+            x, y, *yaw = (float(v) for v in text.split(","))
+            if len(yaw) > 1 or not all(abs(v) < 1e6 for v in (x, y, *yaw)):
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"{name} must look like 1.5,-3 or 1.5,-3,90") from None
+        return x, y, yaw[0] if yaw else None
+
+    @property
+    def surface(self):
+        """Only what shapes the ground, whatever part of it is cut out."""
+        return replace(self, task=False, start="", goal="", east=0, north=0, variant=0)
 
     @property
     def estimated(self):

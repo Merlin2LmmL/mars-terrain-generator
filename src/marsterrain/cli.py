@@ -17,6 +17,11 @@ def add_settings(p):
     p.add_argument("--place", metavar="MODEL,LON,LAT", help="real place from a HiRISE model, or global,LON,LAT for any place with only the slope measured")
     for key, f in FIELDS.items():
         p.add_argument("--" + key.replace("_", "-"), type=float, metavar=f.unit or "N", help=f"{f.en}: {f.help_en} ({f.lo:g} to {f.hi:g})")
+    p.add_argument("--start", metavar="X,Y[,DEG]", help="own start pose in metres from the centre")
+    p.add_argument("--goal", metavar="X,Y[,DEG]", help="own goal pose, a safe path from the start to it is searched")
+    p.add_argument("--east", type=float, metavar="m", help="moves the terrain on the surface it is cut from, metres in the model")
+    p.add_argument("--north", type=float, metavar="m", help="the same towards the north")
+    p.add_argument("--variant", type=int, help="first variant of the seed that is tried")
     p.add_argument("--task", action="store_true", default=None, help="add start, goal and a safe path, terrains without one are rejected")
     p.add_argument("--world-name", default="mars", help="name of the Gazebo world")
     p.add_argument("--obj", action="store_true", help="also write the ground as OBJ text mesh (slow)")
@@ -24,7 +29,7 @@ def add_settings(p):
 
 
 def settings_from(a, seed):
-    changes = {k: v for k in (*FIELDS, "region", "place", "task") if (v := getattr(a, k)) is not None}
+    changes = {k: v for k in (*FIELDS, "region", "place", "task", "start", "goal", "east", "north", "variant") if (v := getattr(a, k)) is not None}
     return Settings.preset(a.preset, seed=seed, **changes)
 
 
@@ -72,10 +77,12 @@ def main(argv=None):
     start = time.time()
     if a.command == "generate":
         r = make_one((settings_from(a, a.seed), a.out, a.world_name, gravity, False, a.obj))
-        path = f"safe path {r['safe_path_m']} m for {r['straight_line_m']} m straight, {r['rejected']} rejected, " if a.task else ""
+        path = f"safe path {r['safe_path_m']} m for {r['straight_line_m']} m straight, {r['rejected']} rejected, " if r["safe_path_m"] else ""
         print(f"{a.out}: {100 * r['impassable']:.1f} % impassable, {path}{time.time() - start:.1f} s")
-        if a.task and not r["task_ok"]:
-            print("warning: no start and goal with a safe path and a blocked straight line found", file=sys.stderr)
+        if (a.task or a.goal) and not r["safe_path_m"]:
+            print("warning: no safe path found", file=sys.stderr)
+        elif a.task and r["task_ok"] is False:
+            print("warning: the straight line from start to goal is free", file=sys.stderr)
         return 0
     jobs = [(settings_from(a, seed), a.out / f"terrain_{seed:05d}", a.world_name, gravity, True, a.obj) for seed in range(a.seed, a.seed + a.count)]
     a.out.mkdir(parents=True, exist_ok=True)

@@ -73,8 +73,20 @@ def line_cells(a, b):
     return np.linspace(a[0], b[0], k).round().astype(int), np.linspace(a[1], b[1], k).round().astype(int)
 
 
-def plan_task(found, res, s, rng, starts=10):
-    """Start and goal with a safe path whose straight line is blocked. None if the terrain offers no such pair."""
+def safe_spot(found, res, s):
+    """Row and column of a safe place for the rover next to the centre."""
+    n = len(found.classes)
+    room = distance_transform_edt(np.pad(found.classes == SAFE, 1))[1:-1, 1:-1] * res
+    i, j = np.indices((n, n)) - n // 2
+    free = room > 0.6 * np.hypot(s.rover_length, s.rover_width)
+    return divmod(int(np.where(free, np.hypot(i, j), n + n * (room.max() - room)).argmin()), n)
+
+
+def plan_task(found, res, s, rng, starts=10, start=None, goal=None):
+    """Start and goal with a safe path whose straight line is blocked. None if the terrain offers no such pair.
+
+    A given start or goal is kept. If both are given the path is empty when there is no safe one.
+    """
     k = max(1, int(round(min(0.1, s.rover_width / 3) / res)))
     cell = k * res
     bad = block_max((found.classes == IMPASSABLE) | (found.kinds == SOFT_SAND), k)
@@ -83,11 +95,39 @@ def plan_task(found, res, s, rng, starts=10):
     room = distance_transform_edt(~np.pad(bad, 1, constant_values=True))[1:-1, 1:-1] * cell
     free = room > s.rover_width / 2
     parts, count = label(free, np.ones((3, 3)))
+
+    def closest(p):
+        """Free cell next to a given point, at most a rover length away."""
+        at = np.argwhere(free)
+        away = np.hypot(*((at + 0.5) * cell - p[::-1]).T) if len(at) else np.array([np.inf])
+        return tuple(at[away.argmin()]) if away.min() <= s.rover_length else None
+
+    first, last = (p and closest(p) for p in (start, goal))
+    if start and goal:
+        straight = float(np.hypot(goal[0] - start[0], goal[1] - start[1]))
+        blocked = bool(bad[line_cells(*((np.array(p[::-1]) / cell).astype(int).clip(0, n - 1) for p in (start, goal)))].any())
+        if not first or not last or parts[first] != parts[last]:
+            return Task(start, goal, np.empty((0, 2)), None, straight, blocked)
+    elif (start or goal) and not (first or last):
+        return None
     if count == 0:
         return None
-    free &= parts == np.bincount(parts.ravel())[1:].argmax() + 1
+    free &= parts == (parts[first or last] if start or goal else np.bincount(parts.ravel())[1:].argmax() + 1)
     cost = np.where(free, np.where(risky, 2.0, 1.0), np.inf)
     graph = grid_graph(cost, cell)
+
+    def way(prev, b):
+        node, path = b[0] * n + b[1], []
+        while node >= 0:
+            path.append(node)
+            node = prev[node]
+        path = np.array(path[::-1])
+        p = np.c_[path % n + 0.5, path // n + 0.5] * cell
+        return p, np.hypot(*np.diff(p, axis=0).T).sum()
+
+    if start and goal:
+        p, length = way(dijkstra(graph, directed=False, indices=first[0] * n + first[1], return_predecessors=True)[1], last)
+        return Task(start, goal, np.r_[[start], p, [goal]], length, straight, blocked)
     calm = np.argwhere(free & (room > max(s.rover_width, s.rover_length) * 0.75))
     if len(calm) == 0:
         return None
@@ -99,6 +139,8 @@ def plan_task(found, res, s, rng, starts=10):
     pool = near_edge if len(near_edge) else calm
     ok_goal = np.zeros((n, n), bool)
     ok_goal[tuple(calm.T)] = True
+    if start or goal:
+        pool = np.array([first or last])
     for a in pool[rng.choice(len(pool), min(starts, len(pool)), replace=False)]:
         direct = np.hypot(ii - a[0], jj - a[1]) * cell
         ring = ok_goal & (np.abs(direct - want) < 0.05 * s.size)
@@ -107,13 +149,7 @@ def plan_task(found, res, s, rng, starts=10):
         dist, prev = dijkstra(graph, directed=False, indices=a[0] * n + a[1], return_predecessors=True)
         goals = np.argwhere(ring & np.isfinite(dist.reshape(n, n)))
         for b in goals[rng.permutation(len(goals))[:25]]:
-            node, path = b[0] * n + b[1], []
-            while node >= 0:
-                path.append(node)
-                node = prev[node]
-            path = np.array(path[::-1])
-            p = np.c_[path % n + 0.5, path // n + 0.5] * cell
-            length = np.hypot(*np.diff(p, axis=0).T).sum()
+            p, length = way(prev, b)
             straight = np.hypot(*(b - a)) * cell
             if s.detour_min <= length / straight <= s.detour_max:
                 options.append((bool(bad[line_cells(a, b)].any()), length / straight, Task(tuple(p[0]), tuple(p[-1]), p, length, straight, False)))
@@ -122,4 +158,8 @@ def plan_task(found, res, s, rng, starts=10):
     blocked = [o for o in options if o[0]]
     hit, _, task = (blocked or options)[rng.integers(len(blocked or options))]
     task.direct_blocked = hit
+    if goal:
+        task.start, task.goal, task.path = task.goal, goal, task.path[::-1]
+    elif start:
+        task.start = start
     return task

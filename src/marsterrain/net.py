@@ -1,7 +1,9 @@
 """Downloads that work with normal Python and inside the browser."""
 import hashlib
 import http.client
+import json
 import os
+import pickle
 import sys
 import threading
 import time
@@ -13,6 +15,7 @@ from urllib.parse import urlsplit
 CACHE = Path(os.environ.get("MARS_TERRAIN_CACHE", Path.home() / ".cache" / "mars-terrain"))
 BROWSER = sys.platform == "emscripten"
 store = {}              # in the browser: what the page has fetched so far
+helpers = 0             # in the browser: how many more workers there are
 _guard = threading.Lock()
 _idle = {}              # open connections that nobody uses at the moment, by host
 _parts = {}
@@ -68,6 +71,13 @@ def get(url, start=None, end=None, tries=5):
             if i == tries - 1:
                 raise
         time.sleep(1.5 * i)
+
+
+def computed(name, jobs):
+    """In the browser: results of App.name(*job) from the helpers. They arrive like downloads."""
+    parts = [(f"compute:{name}", json.dumps(job), None) for job in jobs]
+    get_many(parts)
+    return [pickle.loads(store.pop(p)) for p in parts]
 
 
 def _kept(part):

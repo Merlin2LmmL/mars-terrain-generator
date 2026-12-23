@@ -1,18 +1,20 @@
 """What the web view needs, used by the local server and by the version that runs in the browser."""
 import io
 import json
+import pickle
 import re
 import shutil
 import threading
 import zipfile
 import zlib
 from collections import OrderedDict
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-from . import __version__, export, hirise, mola, terrain
+from . import __version__, export, hirise, mola, net, terrain
 from .hazards import SAND
 from .params import FIELDS, FROM_DATA, GROUPS, PRESETS, REGIONS, Settings
 from .sources import SOURCES
@@ -42,6 +44,15 @@ def mesh_bytes(t):
     z = t.ground[::k, ::k]
     v, f = export.rock_mesh(t)
     return np.concatenate([[z.shape[0], t.res * k, len(f)], z.ravel(), v[f].ravel()]).astype("<f4").tobytes()
+
+
+def finest(s):
+    """Grid spacing (m on Mars) of the finest landscape tiles. It suits the wheels of the rover."""
+    return float(np.clip(s.scale * s.rover_length / 20, 0.02, 0.5))
+
+
+def tile(surface, attempt, level, i, j):
+    return tile_bytes(open_world(surface, attempt), finest(surface) * 2**level, i, j, level == 0)
 
 
 def tile_bytes(world, dx, i, j, fine):
@@ -80,22 +91,38 @@ class App:
     def __init__(self, out, world_name):
         self.out, self.world_name = Path(out).expanduser(), world_name
         self.terrains, self.busy, self.count = OrderedDict(), threading.Lock(), 0
-        self.worlds = OrderedDict()
+        self.worlds, self.pool = OrderedDict(), None
 
     def make(self, values, preview):
         s = Settings.from_dict(values)
         with self.busy:
             if preview:
-                coarse = next((c for c in (1, 2, 3, 4, 6) if s.size / s.res / c <= PREVIEW_CELLS), 6)
-                t = terrain.build(s, coarse=coarse)
+                t = terrain.build(s, s.variant, coarse=int(np.ceil(s.size / s.res / PREVIEW_CELLS - 1e-6)))
             else:
-                t = terrain.generate(s)
+                t = terrain.generate(s, crew=self.crew)
             self.count += 1
             key = str(self.count)
             self.terrains[key] = t
             while len(self.terrains) > KEEP:
                 self.terrains.popitem(last=False)
         return dict(id=key, preview=preview, info=t.info, result=export.summary(t), spawn=export.spawn(t), task=export.task_dict(t), size=t.size)
+
+    def plan(self, key, values):
+        """Other start and goal poses on a terrain that is still in memory."""
+        t = self.terrains[key]
+        t.settings = replace(t.settings, **{name: values[name] for name in ("start", "goal", "task")})
+        terrain.plan(t)
+        return dict(spawn=export.spawn(t), task=export.task_dict(t))
+
+    @property
+    def crew(self):
+        if net.BROWSER:
+            return net.helpers and (lambda jobs: net.computed("piece", [[job[0].as_dict(), *job[1:]] for job in jobs]))
+        return self.pool and (lambda jobs: list(self.pool.map(terrain.piece, *zip(*jobs))))
+
+    def piece(self, surface, *job):
+        """In a helper of the web page."""
+        return pickle.dumps(terrain.piece(Settings.from_dict(surface), *job))
 
     def model(self, product):
         """Outline of a HiRISE model for the map. The picture is fetched separately."""
@@ -131,19 +158,19 @@ class App:
 
     def landscape(self, values, attempt=0):
         """Opens the surface around a terrain, which goes on without end. The step on the finest level suits the wheels of the rover."""
-        s = Settings.from_dict(values)
+        s = Settings.from_dict(values).surface
         key = f"{zlib.crc32(json.dumps(s.as_dict(), sort_keys=True).encode()):08x}-{int(attempt)}"
-        self.worlds[key] = open_world(s, int(attempt))
+        open_world(s, int(attempt))
+        self.worlds[key] = s, int(attempt)
         self.worlds.move_to_end(key)
         while len(self.worlds) > KEEP:
             self.worlds.popitem(last=False)
-        dx = float(np.clip(s.scale * s.rover_length / 20, 0.02, 0.5))
+        dx = finest(s)
         return dict(id=key, step=dx / s.scale, cells=TILE, levels=1 + round(np.log2(VIEW[bool(s.place)] / (TILE * dx))))
 
     def tile(self, key, level, i, j):
-        world = self.worlds[key]
-        dx = float(np.clip(world.s.scale * world.s.rover_length / 20, 0.02, 0.5))
-        return tile_bytes(world, dx * 2**int(level), int(i), int(j), int(level) == 0)
+        job = *self.worlds[key], int(level), int(i), int(j)
+        return self.pool.submit(tile, *job).result() if self.pool else tile(*job)
 
     def picture(self, key, name):
         t = self.terrains[key]

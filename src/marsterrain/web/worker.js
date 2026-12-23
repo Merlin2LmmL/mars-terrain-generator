@@ -24,8 +24,33 @@ def keep(parts, data):
     for part, d in zip(json.loads(parts), data):
         net.store[tuple(part)] = None if d is None else d.to_py().tobytes()
 `)
-  return { call: python.globals.get('call'), keep: python.globals.get('keep') }
+  return { call: python.globals.get('call'), keep: python.globals.get('keep'), python }
 })()
+
+// Further workers of the same kind compute pieces of a terrain and tiles of the landscape at the same time
+const HELPER = location.search === '?helper', crew = [], lands = new Map()
+function helper() {
+  const h = { worker: new Worker('worker.js?helper', { type: 'module' }), waiting: new Map(), count: 0, open: new Map() }
+  h.worker.onmessage = async ({ data }) => {
+    if (data.ready) { crew.push(h); (await ready).python.runPython(`net.helpers = ${crew.length}`); return }
+    const [done, failed] = h.waiting.get(data.id)
+    h.waiting.delete(data.id)
+    data.result?.error ? failed(Error(data.result.error)) : done(data.result)
+  }
+  h.ask = (name, args) => new Promise((done, failed) => { h.waiting.set(++h.count, [done, failed]); h.worker.postMessage({ id: h.count, name, args }) })
+}
+const idle = () => crew.reduce((a, b) => b.waiting.size < a.waiting.size ? b : a)
+async function tile(args) {
+  const h = idle(), key = args[0]
+  if (!h.open.has(key)) h.open.set(key, h.ask('landscape', lands.get(key)))
+  await h.open.get(key)
+  return h.ask('tile', args)
+}
+ready.then(() => {
+  if (HELPER) return postMessage({ ready: true })
+  const count = navigator.deviceMemory < 4 ? 0 : Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2) - 1)
+  for (let i = 0; i < count; i++) helper()
+})
 
 // The bucket has several names and a browser opens only six connections to each
 const BUCKET = 'https://asc-pds-services.s3.us-west-2.amazonaws.com/', NAMES = [BUCKET, 'https://asc-pds-services.s3.amazonaws.com/', 'https://asc-pds-services.s3.dualstack.us-west-2.amazonaws.com/',
@@ -38,6 +63,7 @@ function part(p) {
   return under.get(key)
 }
 async function download([url, start, end], tries = 4) {
+  if (url.startsWith('compute:')) return idle().ask(url.slice(8), JSON.parse(start))
   if (url.startsWith(BUCKET)) url = NAMES[turn++ % NAMES.length] + url.slice(BUCKET.length)
   for (let i = 1; ; i++) {
     try {
@@ -67,7 +93,8 @@ async function run(name, args) {
 
 onmessage = async ({ data: { id, name, args } }) => {
   try {
-    const result = await run(name, args)
+    const result = name === 'tile' && crew.length ? await tile(args) : await run(name, args)
+    if (name === 'landscape' && !result.error) lands.set(result.id, args)
     postMessage({ id, result }, result instanceof Uint8Array ? [result.buffer] : [])
   } catch (e) {
     postMessage({ id, result: { error: String(e).split('\n').at(-2) || String(e) } })

@@ -1,6 +1,10 @@
 """Local web view: mars-terrain ui"""
 import json
+import multiprocessing
+import os
+import signal
 import webbrowser
+from concurrent.futures import ProcessPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
@@ -82,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/api/terrain":
                 return self.reply(self.app.make(data["settings"], bool(data.get("preview"))))
+            if self.path == "/api/plan":
+                return self.reply(self.app.plan(data["id"], data["settings"]))
             if self.path == "/api/landscape":
                 return self.reply(self.app.landscape(data["settings"], data.get("attempt", 0)))
             if self.path == "/api/random":
@@ -98,9 +104,18 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def quiet():
+    """Ctrl+C reaches the helpers as well, but the server ends them."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+
 def serve(port, out, world_name="mars", browser=True):
     handler = type("LocalHandler", (Handler,), dict(app=App(out, world_name)))
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    count = min(8, os.cpu_count())
+    pool = handler.app.pool = ProcessPoolExecutor(count, multiprocessing.get_context("spawn"), quiet)
+    for _ in range(count):
+        pool.submit(quiet)          # starts all of them now
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"{url}   (stop with Ctrl+C)", flush=True)
     if browser:
@@ -109,3 +124,4 @@ def serve(port, out, world_name="mars", browser=True):
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    pool.shutdown(cancel_futures=True)

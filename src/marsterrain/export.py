@@ -1,15 +1,16 @@
 """Writes a terrain for Gazebo and other simulators, with truth map and report."""
 import io
 import json
+import math
 import struct
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt, map_coordinates
+from scipy.ndimage import map_coordinates
 
 from . import look
-from .hazards import KINDS, SAFE
+from .hazards import KINDS, SAFE, safe_spot
 from .params import FIELDS
 from .sources import ASSUMPTION, SOURCES
 from .terrain import INTERPOLATED, MEASURED, MODELLED
@@ -179,12 +180,10 @@ def free_way(t, yaw, far=5, wide=1.3):
 
 
 def spawn(t):
-    """Safe spot for a rover next to the centre."""
-    s, n = t.settings, len(t.z)
-    room = distance_transform_edt(np.pad(t.found.classes == SAFE, 1))[1:-1, 1:-1] * t.res
-    i, j = np.indices((n, n)) - n // 2
-    free = room > 0.6 * np.hypot(s.rover_length, s.rover_width)
-    i, j = divmod(int(np.where(free, np.hypot(i, j), n + n * (room.max() - room)).argmin()), n)
+    """The own start pose or a safe spot for a rover next to the centre."""
+    if own := t.settings.pose("start"):
+        return dict(x=own[0], y=own[1], z=round(float(height(t, own[0] + t.size / 2, own[1] + t.size / 2)), 3), yaw=round(math.radians(own[2] or 0), 3))
+    i, j = safe_spot(t.found, t.res, t.settings)
     return dict(x=round(j * t.res - t.size / 2, 3), y=round(i * t.res - t.size / 2, 3), z=round(float(t.z[i, j]), 3), yaw=0.0)
 
 
@@ -197,8 +196,12 @@ def task_dict(t):
     # look where the way is free, of several such directions the one closest to the goal
     turns = np.radians(np.arange(0, 180, 10))[:, None] * [1, -1]
     yaw = max(np.arctan2(*(b - a)[::-1]) + turns.ravel(), key=lambda w: round(free_way(t, w), 1))
-    return dict(start=place(a) | dict(yaw=round(float(np.arctan2(np.sin(yaw), np.cos(yaw))), 3)), goal=place(b),
-                safe_path_m=round(float(t.task.length), 2), straight_line_m=round(float(t.task.direct), 2),
+    own, end = (t.settings.pose(name) for name in ("start", "goal"))
+    if own and own[2] is not None:
+        yaw = math.radians(own[2])
+    turn = {} if not end or end[2] is None else dict(yaw=round(math.radians(end[2]), 3))
+    return dict(start=place(a) | dict(yaw=round(float(np.arctan2(np.sin(yaw), np.cos(yaw))), 3)), goal=place(b) | turn,
+                safe_path_m=None if t.task.length is None else round(float(t.task.length), 2), straight_line_m=round(float(t.task.direct), 2),
                 straight_line_blocked=t.task.direct_blocked,
                 path=[[round(float(v), 2) for v in (p[0] - half, p[1] - half, height(t, *p))] for p in t.task.path])
 
@@ -234,7 +237,7 @@ def report_text(r):
              "## Truth map", f"- safe {pct(res['safe'])}, risky {pct(res['risky'])}, impassable {pct(res['impassable'])}"]
     lines += [f"- {k}: {pct(v)}" for k, v in res["kinds"].items()]
     if r["task"]:
-        lines += ["", "## Task", f"- safe path {r['task']['safe_path_m']} m, straight line {r['task']['straight_line_m']} m"]
+        lines += ["", "## Task", f"- safe path {r['task']['safe_path_m'] or 'none,'}{' m,' if r['task']['safe_path_m'] else ''} straight line {r['task']['straight_line_m']} m"]
     lines += [f"- rejected before this one: {len(i['rejected'])}"] if i.get("rejected") else []
     lines += ["", "## Settings", *(f"- {k} = {v}{'  (assumption)' if k in r['assumptions'] else ''}" for k, v in s.items())]
     lines += ["", "## Sources", *(f"- {v}" for v in r["sources"].values()), ""]
