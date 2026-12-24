@@ -442,7 +442,8 @@ const surroundings = (() => {
     const low = lowest - 0.07 * half, ring = border(z, n, n - 1)
     const block = strip([ring.map(([x, y, h]) => [x * half, y * half, h]), ring.map(([x, y]) => [x * half, y * half, low])], 0x8b735e)
     block.receiveShadow = true
-    const frame = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring.map(([x, y, h]) => new THREE.Vector3(x * half, y * half, h + 0.03))), new THREE.LineBasicMaterial({ color: 0xffffff, fog: false }))
+    const frame = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring.map(([x, y, h]) => new THREE.Vector3(x * half, y * half, h + 0.03))), new THREE.LineBasicMaterial({ color: 0xffffff, fog: false, transparent: true, depthTest: false }))
+    frame.renderOrder = 1
     for (const [m, where] of [[block, 'cut'], [scale(half, low), 'cut'], [frame, 'wide']]) { m[where] = m.still = true; group.add(m) }
   }
   // Shows either the cut block with its scale or the open land. points: only the point cloud of the LiDAR.
@@ -626,6 +627,7 @@ function route(task, from, half) {
     g.name()
     pole.position.z = 0.75 * big
     sign.position.z = 1.6 * big
+    sign.renderOrder = 2
     g.add(pole, sign)
     if (at.yaw !== undefined && key === 'goal') { const a = arrow(colour); a.rotation.z = at.yaw; a.position.z = 0.05; a.scale.setScalar(big); g.add(a) }
     g.position.set(at.x, at.y, at.z)

@@ -2,7 +2,7 @@
 const drive = (() => {
   const SPEED = 0.6, FAST = 1.4, TURN = 1.7, CURVE = 1.2
   const LOOKS = ['chase', 'front', 'free']
-  let ground = null, before = false, rover, car = null, trail, points, state, keys = new Set(), touch = {}, frame = 0, last = 0, look = 'chase', wanted = 0
+  let ground = null, before = false, stood = null, rover, car = null, trail, points, state, keys = new Set(), touch = {}, frame = 0, last = 0, look = 'chase', wanted = 0
   const chase = { around: 0, up: 0.27, far: 1.45, heading: 0, moved: 0 }
 
   // Heights around the rover: fine ones under the wheels, wider ones as far as the LiDAR reaches
@@ -253,6 +253,7 @@ const drive = (() => {
       if (mine !== wanted || id !== current.id) return
       const size = current.settings.rover_length / 0.4, a = current.task?.start || current.spawn
       before = outside
+      stood = [camera.position.clone(), orbit.target.clone()]
       outside = true
       landscape.focus(a)
       surroundings.arrange()
@@ -298,6 +299,7 @@ const drive = (() => {
     if (model) sunlight(0, 0, model.mid, 1.5 * model.half)
     framed = 0
     home()
+    if (outside) { camera.position.copy(stood[0]); orbit.target.copy(stood[1]); orbit.update() }
   }
   function setLook(next) {
     look = next

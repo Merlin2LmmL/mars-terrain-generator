@@ -28,13 +28,38 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/mars-terrain generate --preset crater --size 20 --rocks 0.1 --out crater
 .venv/bin/mars-terrain generate --place DTEEC_002387_1985_003798_1985_A01,77.405,18.49 --out jezero_delta
 .venv/bin/mars-terrain generate --place global,-69.5,-13.2 --out valles
+.venv/bin/mars-terrain generate --seed 9 --start=-8,-7,40 --goal 10,0 --out own_task
 .venv/bin/mars-terrain batch --count 1000 --task --out runs
 ```
 
-`ui` opens the web interface locally. Real places are chosen there on a globe or a flat map that shows images, elevation, slope, rock abundance, thermal inertia, dust cover index and albedo. *Landscape* shows the land around the terrain. Presets are `mixed`, `plain`, `slabs`, `dunes`, `crater` and `boulders`.
+`ui` opens the web interface locally. Real places are chosen there on a globe or a flat map that shows images, elevation, slope, rock abundance, thermal inertia, dust cover index and albedo. Presets are `mixed`, `plain`, `slabs`, `dunes`, `crater` and `boulders`.
 `--task` adds start, goal and safe path. Terrains without a safe path or with a free straight line are then rejected and the next variant of the seed is used.
+`--start` and `--goal` take own poses instead: x and y in metres from the centre of the terrain and, optionally, the heading in degrees. `--east` and `--north` move the terrain on its surface.
 All options with ranges, defaults and sources are listed in [docs/parameters.md](docs/parameters.md).
 The same version, seed and options produce the same terrain. The address of the web version contains them and can be shared as a link.
+
+### Landscape
+
+*Landscape* shows the land around the terrain. *Move* puts the terrain at another place of this land, *Start* and *Goal* set the poses: press at the position and drag towards the heading.
+
+| Key | Function |
+|---|---|
+| W, A, S, D | move the camera |
+| Q, E | down, up |
+| Shift | faster |
+| Esc | leave the tool |
+
+### Python
+
+```python
+from marsterrain import export, terrain
+from marsterrain.params import Settings
+
+t = terrain.generate(Settings(seed=1, size=20, task=True))
+print(t.z.shape, t.res)              # heights in model metres, row = y, column = x
+print((t.found.classes == 0).mean()) # share of safe ground
+export.export(t, "my_terrain")
+```
 
 ## Output
 
@@ -47,7 +72,7 @@ The same version, seed and options produce the same terrain. The address of the 
 | `truth.npz` | height, slope, step height, class, hazard type, material, origin (measured, interpolated or modelled) |
 | `rocks.csv` | position and size of the rocks |
 | `supports.csv` | heights on a 40 cm grid |
-| `report.json`, `report.md` | options, sources, assumptions, a safe spawn point, with `--task` start, goal and path |
+| `report.json`, `report.md` | options, sources, assumptions, a safe spawn point, start, goal and path |
 
 ## Method
 

@@ -6,7 +6,7 @@ Lengths of natural features are in metres on Mars, sizes of the terrain and the 
 
 | Option | Name | Range | Default | Unit | Description | Source |
 |---|---|---|---|---|---|---|
-| `size` | Size | 3 to 60 | 30 | m | Edge length of the model terrain. | assumption |
+| `size` | Size | 3 to 200 | 30 | m | Edge length of the model terrain. | assumption |
 | `rocks` | Rocks | 0 to 0.3 | 0.07 | 1 | Area share covered by rocks and rock edges (k*). | [1] |
 | `relief` | Relief | 0 to 3 | 1 | × | 1 = height differences as in the real reference. | [2] |
 | `sand` | Sand | 0 to 0.9 | 0.35 | 1 | Share of the area covered by sand. | assumption |

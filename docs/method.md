@@ -4,7 +4,7 @@ The generator describes the Martian surface as a function of position. For a see
 
 ![Olympus Mons at four scales](images/scales.png)
 
-One real place (133.30° W, 17.32° N, rim of the crater Pangboche on Olympus Mons) in four windows of the same surface. The marked square is the previous window. 150 m: rocks, ripples and slabs are modelled on a HiRISE model. 6 km: HiRISE on the left, the global model on the right. 100 km and 1000 km: global model.
+One real place (133.30° W, 17.32° N, rim of the crater Pangboche on Olympus Mons) in four windows of the same surface. The marked square is the previous window. 150 m: rocks, ripples and slabs are modelled on a HiRISE model. 6 km: HiRISE on the left, estimated from the global model on the right. 100 km and 1000 km: global model.
 
 ## 1. Scale
 
@@ -30,7 +30,7 @@ All laws are evaluated in metres on Mars. The result is divided by the scale, by
 
 **Any other place.** The global model supplies elevation and slope. The relief below its resolution is estimated: in the real windows the roughness increases with the slope, log P = a + b log s. This fit gives the spectrum for the slope at the place, with the scatter of the windows. The result is one possible surface with the right slope and a plausible roughness. It is not a reconstruction of the real ground. This also applies to places that are in shadow in the images, because the elevations are not derived from their brightness.
 
-**Edge of a HiRISE model.** Both elevation models can differ by tens of metres. The difference is determined on a 40 m grid over the whole HiRISE model and continued beyond its edges, where it fades away over 3 km.
+**Edge of a HiRISE model.** Both elevation models can differ by tens of metres. The difference is determined on a 40 m grid over the whole HiRISE model and continued beyond its edges, where it fades away over 3 km. The estimated ground takes its roughness from the HiRISE model as well: close to it from the bumps up to about 100 m wide near the edge, farther away from their mean over the whole model. Along its outer edge the measured shape changes into the estimated one within 250 m. The terrain at the chosen place always keeps the measured shape.
 
 ## 4. Landforms
 
@@ -39,13 +39,13 @@ They are added in this order.
 | Step | Model | Basis |
 |---|---|---|
 | Ledges | hillsides turn into steps as thick as the rock layers | assumption |
-| Craters | diameters 3 to 45 m, number above D proportional to D⁻², depth 0.2 D when fresh and 0.01 D when worn down | fresh: Daubar et al. (2014), worn down: Homestead Hollow at the InSight landing site |
+| Craters | diameters 3 to 720 m, number above D proportional to D⁻², depth 0.2 D when fresh and 0.01 D when worn down | fresh: Daubar et al. (2014), worn down: Homestead Hollow at the InSight landing site |
 | Bedrock | exposed where it rises above a smoothed cover, broken into tilted slabs | assumption |
 | Sand | fills hollows up to a smoothed level, ripples across the wind with a spacing of 2.6 m | spacing: Lapotre et al. (2018), cover: assumption |
 | Rocks | share of the area covered by rocks larger than D: k exp(-(1.79 + 0.152 / k) D) | Golombek and Rapp (1997) |
 | Position of rocks | denser below ledges and on crater rims, sparse on sand | Golombek et al. (2021), strength: assumption |
 
-At places with a HiRISE model no ledges or craters are added, and the landforms do not shift the measured heights above about 4 m. The shares of bedrock, sand and rocks hold on the exported terrain. The land around it uses the same thresholds. All options are listed in [parameters.md](parameters.md), each with its source or marked as an assumption.
+Where a HiRISE model is used no ledges or craters are added, and the landforms do not shift the measured heights above about 4 m. The shares of bedrock, sand and rocks hold on the exported terrain. The land around it uses the same thresholds, so the shares can differ in a terrain that was moved there. All options are listed in [parameters.md](parameters.md), each with its source or marked as an assumption.
 
 ## 5. Independence of window and grid
 
@@ -63,7 +63,7 @@ The truth map is computed from the finished heights for the configured rover.
 | risky | more than 60 % of `step_limit`, more than 70 % of `slope_limit`, or soft sand |
 | safe | everything else |
 
-With `--task` the start and the goal are chosen so that the straight line between them is blocked and a safe path exists. The path is found with Dijkstra's algorithm on cells of at most 10 cm. Soft sand is avoided and risky ground costs twice as much.
+With `--task` the start and the goal are chosen so that the straight line between them is blocked and a safe path exists. Own poses are kept, and a missing path is reported. The path is found with Dijkstra's algorithm on cells of at most 10 cm. Soft sand is avoided and risky ground costs twice as much.
 
 ## 7. Validation
 
