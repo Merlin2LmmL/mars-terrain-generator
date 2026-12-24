@@ -26,6 +26,7 @@ SMALLEST = 3.3          # m; wider grids do not show ledges, slabs, sand and roc
 CRATER_CELL, ROCK_CELL = 64.0, 12.8
 CRATERS = 3.0, 45.0, 90.0, 180.0, 360.0, 720.0         # m; classes of diameters that are scattered, the largest suits the 200 m elevation model
 SWELL = 400.0           # m; a generated slope turns into hills of this size
+STEEPEST = 35.0         # degrees; angle of repose of loose material, steeper ground is rock
 CROWDED = 8             # rocks are at most this many times denser than on average
 
 
@@ -283,7 +284,7 @@ class World:
         if s.bedrock > 0:
             bare = bed > cover - 0.1
             if wide:
-                bed = landforms.slabs(bed, x, y, s.slab_size, self.key, bare, noise, lambda u, v: wide.at("flat", u, v))
+                bed = landforms.slabs(bed, x, y, s.slab_size, self.key, bare, noise, lambda u, v: wide.at("flat", u, v), self.dx)
             else:
                 bed = np.where(bare, blur("flat", bed, s.slab_size), bed)
         ground = landforms.soft_max(bed, cover, 0.05)
@@ -303,6 +304,9 @@ class World:
             sandy = material == SAND
             patch = blur("depth", depth, 1.5) / 0.15 + noise("soft sand", 14.0, 3)      # deep sand is soft first
             soft = sandy & (patch > self._level("soft", patch, 1 - s.soft * min(1.0, 2 * s.hazards), None if middle is None else sandy & middle))
+        north, east = np.gradient(gaussian_filter(ground, 0.4 / dx, truncate=3), dx)
+        steep = np.hypot(north, east) > np.tan(np.radians(STEEPEST))      # loose material would slide off
+        material[steep], soft = BEDROCK, soft & ~steep
         if share is not None:       # the small shapes above must not move the measured ones
             ground = ground - gaussian_filter(ground - base, relief.SMOOTH / dx, mode="nearest", truncate=3)
         if not wide:

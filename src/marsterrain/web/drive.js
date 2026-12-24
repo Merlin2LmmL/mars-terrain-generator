@@ -263,7 +263,7 @@ const drive = (() => {
         if (mine !== wanted) return
       }
       ground = { n, step, size, half: (n - 1) * step / 2, code: data.subarray(2 + n * n), near: null, far: null, version: -1 }
-      car = createRover({ step: landscape.patch(a.x, a.y, 0, 2).step / size, height: (x, y) => at(x * size, y * size) / size, soft: (x, y) => below(x * size, y * size) > 7 })
+      car = createRover({ step: landscape.patch(a.x, a.y, 0, 2).step / size, height: (x, y) => at(x * size, y * size) / size, soft: (x, y) => below(x * size, y * size) > 7, grip: [current.settings.friction, current.settings.friction_soft] })
       rover = body
       say('')
     } finally {

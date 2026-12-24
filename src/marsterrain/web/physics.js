@@ -1,6 +1,6 @@
 // The rover as a rigid body on six sprung wheels (metres, kilograms, x forward, y left, z up). Masses, sizes and the pose at rest
 // are those of the Gazebo model. The spring rate is that of the real dampers: two per wheel, 80 g/mm, lever ratio 0.29.
-// Damping, motor torque and friction are assumptions.
+// Damping and motor torque are assumptions.
 // Nothing is forbidden here: whether a rock stops, tilts or tips the rover follows from the forces.
 const ROVER = {
   mass: 5.6, body: 3.35, wheelMass: 0.374, inertia: [0.026, 0.05, 0.09], centre: [0.0074, 0, 0.0473],
@@ -9,7 +9,7 @@ const ROVER = {
 }
 const createRover = ground => {
   const STEP = 1 / 480, G = 9.81, TYRE = 700, TYRE_DAMPING = 5, SPIN = 0.005, STOP = 6000
-  const { radius: R } = ROVER
+  const { radius: R } = ROVER, [GRIP, GRIP_SOFT] = ground.grip
   const wheels = ROVER.axles.flatMap(x => [1, -1].map(side => ({ x, side, y: side * ROVER.track, q: -0.023, u: 0, spin: 0, angle: 0, touching: 0, soft: false })))
   // points around a tyre: cosine, sine, distance from its middle plane
   const tread = [-0.38, 0, 0.38].flatMap(k => Array.from({ length: 60 }, (_, i) => [Math.cos(i * Math.PI / 30), Math.sin(i * Math.PI / 30), k * ROVER.width]))
@@ -71,7 +71,7 @@ const createRover = ground => {
       for (const { at, n, depth } of contacts(c, X, Y, Z)) {
         const arm = [at[0] - c[0], at[1] - c[1], at[2] - c[2]], load = TYRE * depth * Math.min(3, 1 - TYRE_DAMPING * dot(v, n))
         if (load <= 0) continue
-        const rub = cross(Y, arm).map((a, i) => a * w.spin + v[i]), f = friction(rub, n, load, w.soft ? 0.35 : 0.9, 30)
+        const rub = cross(Y, arm).map((a, i) => a * w.spin + v[i]), f = friction(rub, n, load, w.soft ? GRIP_SOFT : GRIP, 30)
         add(f, n, load)
         add(sum, f)
         const twist = cross(arm, f), about = dot(twist, Y)

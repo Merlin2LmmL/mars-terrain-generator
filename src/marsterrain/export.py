@@ -16,7 +16,6 @@ from .sources import ASSUMPTION, SOURCES
 from .terrain import INTERPOLATED, MEASURED, MODELLED
 
 MAX_NODES = 1001        # per side; 2 million triangles load in Gazebo in about 8 s on a laptop
-FRICTION = {"firm": 0.9, "soft": 0.35, "rocks": 0.9}
 EARTH, MARS = 9.81, 3.72
 
 
@@ -132,13 +131,13 @@ def rock_mesh(t):
     return np.concatenate(vs), np.concatenate(fs)
 
 
-def world_sdf(parts, name, gravity, size):
+def world_sdf(parts, name, gravity, size, friction, friction_soft):
     # No shadows: every camera would draw the whole terrain again for them, and the LiDAR does not see them.
     # Gazebo does not turn y-up glTF files upright by itself
     visual = '<visual name="surface"><pose>0 0 0 1.5707963 0 0</pose><geometry><mesh><uri>meshes/terrain.glb</uri></mesh></geometry></visual>'
 
     def contact(part):
-        mu = FRICTION[part]
+        mu = friction_soft if part == "soft" else friction
         return (f'<collision name="{part}"><geometry><mesh><uri>meshes/{part}.stl</uri></mesh></geometry>'
                 f"<surface><friction><ode><mu>{mu}</mu><mu2>{mu}</mu2></ode></friction></surface></collision>")
 
@@ -268,7 +267,7 @@ def export(t, folder, world_name="mars", gravity=EARTH, support_grid=0.4, light=
     if obj:
         Image.fromarray(surface[0]["texture"]).save(out / "meshes" / "colour.png")
         write_obj(out / "meshes" / "ground.obj", v, f, uv, "colour.png")
-    (out / "world.sdf").write_text(world_sdf(parts, world_name, gravity, t.size))
+    (out / "world.sdf").write_text(world_sdf(parts, world_name, gravity, t.size, t.settings.friction, t.settings.friction_soft))
 
     t.info["mesh_error_p99_m"] = round(error, 4)
     np.savez_compressed(out / "truth.npz", height=t.z, material=t.material, slope=t.found.slope, step=t.found.step,

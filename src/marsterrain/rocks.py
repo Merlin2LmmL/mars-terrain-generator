@@ -6,6 +6,10 @@ import numpy as np
 from scipy.spatial import ConvexHull
 
 
+FLAT = 0.4              # share of flat-topped rocks among the angular ones (Golombek 2003, landing sites of Viking 1, 2 and Pathfinder)
+TALL = {"angular": 0.64, "flat": 0.42, "round": 0.56}         # height of the whole rock divided by its diameter
+
+
 def q_of(k):
     return 1.79 + 0.152 / k
 
@@ -98,9 +102,9 @@ class Group:
 
 def make(x, y, d, ground, burial, angular, u, g):
     """Shapes, turns and sinks the rocks. u: five evenly, g: three normally distributed numbers per rock."""
-    family = np.where(u[:, 0] < angular, np.where(u[:, 1] < 0.3, 1, 0), 2)
+    family = np.where(u[:, 0] < angular, np.where(u[:, 1] < FLAT, 1, 0), 2)
     out = []
-    for k, (name, tall) in enumerate((("angular", 0.62), ("flat", 0.28), ("round", 0.55))):
+    for k, (name, tall) in enumerate(TALL.items()):
         i = np.flatnonzero(family == k)
         if not len(i):
             continue
@@ -112,7 +116,7 @@ def make(x, y, d, ground, burial, angular, u, g):
         vx, vy = v[..., 0] * c - v[..., 1] * s, v[..., 0] * s + v[..., 1] * c
         vz = v[..., 2] + 0.16 * (vx * g[i, :1] + vy * g[i, 1:2])
         low, high = vz.min(1), vz.max(1)
-        sunk = np.clip(burial + 0.15 * g[i, 2], 0.08, 0.85)
+        sunk = np.clip(burial + 0.2 * g[i, 2], 0.02, 0.85)
         vz = vz + (ground[i] - low - sunk * (high - low))[:, None]
         out.append(Group(x[i], y[i], d[i], np.stack([vx, vy, vz], -1), f))
     return out
