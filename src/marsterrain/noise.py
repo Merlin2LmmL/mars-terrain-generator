@@ -3,6 +3,7 @@ import zlib
 from functools import lru_cache
 
 import numpy as np
+from scipy.sparse import csr_array
 
 BLOCK = 32
 SPREAD = 151 / 315      # standard deviation of white noise after interpolation with cubic B-splines in two directions
@@ -47,8 +48,8 @@ def resample(a, v, u, kernel=catmull):
     """Values of the grid a at all crossings of the rows v and the columns u."""
     for at in (v, u):
         first, w = kernel(at)
-        first = np.clip(first, 0, len(a) - 4)
-        a = sum(w[k][:, None] * a[first + k] for k in range(4)).T
+        columns = np.clip(first, 0, len(a) - 4)[:, None] + np.arange(4)
+        a = (csr_array((w.T.ravel(), columns.ravel(), np.arange(0, columns.size + 1, 4)), shape=(len(at), len(a))) @ a).T
     return a
 
 
