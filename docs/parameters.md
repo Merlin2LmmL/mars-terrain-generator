@@ -77,7 +77,7 @@ Lengths of natural features are in metres on Mars, sizes of the terrain and the 
 1. Ruesch, O. et al. (2021). Synthetic topography from the decameter to the centimeter scale on Mars for scientific and rover operations of the ESA-Roscosmos ExoMars mission. Planetary and Space Science 205, 105301. https://doi.org/10.1016/j.pss.2021.105301
 2. NASA / USGS Released HiRISE Digital Terrain Models. https://doi.org/10.5066/P9VQTS7V (CC0)
 3. Golombek, M. & Rapp, D. (1997). Size-frequency distributions of rocks on Mars and Earth analog sites. Journal of Geophysical Research 102(E2), 4117-4129. https://doi.org/10.1029/96JE03319
-4. Golombek, M. P. et al. (2021). Rock size-frequency distributions at the InSight landing site, Mars. Earth and Space Science 8.
+4. Golombek, M. P. et al. (2021). Rock size-frequency distributions at the InSight landing site, Mars. Earth and Space Science 8. https://doi.org/10.1029/2021EA001959
 5. Daubar, I. J. et al. (2014). The morphology of small fresh craters on Mars and the Moon. Journal of Geophysical Research: Planets 119.
 6. Lapotre, M. G. A. et al. (2018). Morphologic diversity of Martian ripples. Geophysical Research Letters 45.
 7. NASA, Perseverance rover components: wheels, 52.5 cm diameter. https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/

@@ -97,9 +97,11 @@ def describe(world, s):
     """Where the surface comes from and what was found when it was set up."""
     info = dict(version=__version__, source="generated", region=s.region, attempt=world.attempt)
     if s.place:
-        lon, lat = mola.to_degrees(s.east * s.scale, s.north * s.scale, world.lon, world.lat)
+        lon, lat = (float(v) for v in mola.to_degrees(s.east * s.scale, s.north * s.scale, world.lon, world.lat))
+        elevation, slope = mola.place(lon, lat)
         info |= dict(source="estimated from global data" if s.estimated else "real place", place=f"{world.product}, {lon:.4f} E {lat:.4f} N",
-                     model=world.product, lon=round(float(lon), 6), lat=round(float(lat), 6), start_m=round(world.start, 1), extra_sources=["mola_hrsc"] + ["hirise"] * (not s.estimated), **world.info)
+                     model=world.product, lon=round(lon, 6), lat=round(lat, 6), start_m=round(world.start, 1), extra_sources=["mola_hrsc"] + ["hirise"] * (not s.estimated),
+                     elevation_m=round(elevation), slope_deg=round(float(np.degrees(np.arctan(np.hypot(*slope)))), 2))
     x, y = (v * s.scale + np.array([-world.half, world.half]) for v in (s.east, s.north))
     return info | dict(craters=len(world.craters(x, y)), rock_share_k=round(world.k, 4), cliff_share=round(world.cliffs, 4))
 

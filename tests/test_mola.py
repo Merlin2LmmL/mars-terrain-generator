@@ -47,3 +47,9 @@ def test_global_maps():
     assert mola.value("elevation", -133.8, 18.65) > 17000 and mola.value("elevation", 70, -42) < -5000
     for name, about in mola.catalogue().items():
         assert mola.globe(name).shape == (1440, 2880) and about["low"] < np.nanmedian(mola.globe(name)) < about["high"]
+
+
+def test_the_report_describes_the_moved_terrain(slope):
+    here, there = (terrain.generate(Settings(size=5, place="global,0.1,0.1", east=east)).info for east in (0, 2000))
+    assert there["elevation_m"] - here["elevation_m"] == pytest.approx(10e3 * 10 / 200, abs=15)      # 2 km in the model are 10 km
+    assert there["slope_deg"] == pytest.approx(np.degrees(np.arctan(np.hypot(10, 20) / 200)), abs=0.1)

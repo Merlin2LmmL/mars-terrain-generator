@@ -77,7 +77,7 @@ class World:
                 s = replace(s, relief=1, craters=0, big_crater=0, ledge=0)
         self.crater_rate = self.asked.craters
         self.s, self.dx, self.half = s, s.res * s.scale, s.size * s.scale / 2
-        self.info, self.levels = {}, {}
+        self.levels = {}
         self._rock_cell, self._crater_cell = lru_cache(4096)(self._rock_cell), lru_cache(4096)(self._crater_cell)
         freq, psd = relief.draw_spectrum(s.region, rng(self.key, "spectrum"))
         self.waves = relief.octaves(relief.power_law(freq, psd * max(s.relief, 1e-6)**2))
@@ -101,9 +101,7 @@ class World:
 
     def _anchor(self):
         """Height, slope and roughness at the origin; for HiRISE models also their offset to the global model."""
-        elevation, slope = mola.place(self.lon, self.lat)
-        self.info.update(elevation_m=round(elevation), slope_deg=round(float(np.degrees(np.arctan(np.hypot(*slope)))), 2))
-        self.typical = self.law(np.hypot(*slope))
+        self.typical = self.law(np.hypot(*mola.place(self.lon, self.lat)[1]))
         self.start = float(self._elevation(np.zeros(1), np.zeros(1), self.dx)[0])
         if self.s.estimated:
             return

@@ -5,7 +5,7 @@ SOURCES = {
     "ruesch2019": "Ruesch, O., Vago, J. L. & Sefton-Nash, E. (2019). Blocks and small scale topographic reliefs at the ExoMars landing site on Mars. EPSC Abstracts 13, EPSC-DPS2019-1548-1 (conference abstract).",
     "golombek1997": "Golombek, M. & Rapp, D. (1997). Size-frequency distributions of rocks on Mars and Earth analog sites. Journal of Geophysical Research 102(E2), 4117-4129. https://doi.org/10.1029/96JE03319",
     "golombek2003": "Golombek, M. P. et al. (2003). Rock size-frequency distributions on Mars and implications for Mars Exploration Rover landing safety and operations. Journal of Geophysical Research 108(E12), 8086.",
-    "golombek2021": "Golombek, M. P. et al. (2021). Rock size-frequency distributions at the InSight landing site, Mars. Earth and Space Science 8.",
+    "golombek2021": "Golombek, M. P. et al. (2021). Rock size-frequency distributions at the InSight landing site, Mars. Earth and Space Science 8. https://doi.org/10.1029/2021EA001959",
     "daubar2014": "Daubar, I. J. et al. (2014). The morphology of small fresh craters on Mars and the Moon. Journal of Geophysical Research: Planets 119.",
     "sweeney2018": "Sweeney, J. et al. (2018). Degradation of 100-m-scale rocky ejecta craters at the InSight landing site on Mars. Journal of Geophysical Research: Planets 123.",
     "warner2020": "Warner, N. H. et al. (2020). An impact origin for hollows and craters at the InSight landing site. Journal of Geophysical Research: Planets 125, e2019JE006333.",
