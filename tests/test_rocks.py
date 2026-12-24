@@ -44,3 +44,13 @@ def test_faces_point_outwards():
 def test_large_rocks_do_not_overlap():
     x, y, d = np.array([0, 0.5, 5, 0.3]), np.zeros(4), np.array([2.0, 1.0, 1.0, 0.2])
     assert rocks.apart(x, y, d).tolist() == [True, False, True, True]
+
+
+def test_height_and_burial_match_the_landing_sites():
+    r, n = np.random.default_rng(0), 20000
+    g = r.normal(size=(n, 3))
+    groups = rocks.make(np.zeros(n), np.zeros(n), np.ones(n), np.zeros(n), 0.2, 0.55, r.uniform(size=(n, 5)), g)
+    tall = np.concatenate([q.vertices[..., 2].max(1) for q in groups])
+    assert tall.mean() == pytest.approx(0.5, abs=0.02)          # Golombek et al. (2021)
+    sunk = 0.2 + 0.2 * g[:, 2]
+    assert np.mean(sunk < 0.1) == pytest.approx(0.37, abs=0.08) and np.mean(sunk > 0.5) == pytest.approx(0.08, abs=0.03)

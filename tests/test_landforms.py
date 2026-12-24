@@ -56,3 +56,16 @@ def test_slabs_are_flat_plates():
     assert np.array_equal(out[:, :200], bed[:, :200])
     bend = lambda z: np.median(np.abs(z[:, 200:-2] - 2 * z[:, 201:-1] + z[:, 202:]))
     assert bend(out) < 0.5 * bend(bed)
+
+
+def test_crater_rims_and_numbers_match_insight():
+    assert landforms.rim_height(100, 0) == pytest.approx(3.6) and landforms.rim_height(100, 1) == pytest.approx(1.4)
+    assert landforms.crater_number(20) == pytest.approx(1 / 16)
+    assert landforms.crater_number(200) / landforms.crater_number(100) == pytest.approx(2**-3.2)
+
+
+def test_lee_side_of_ripples_reaches_the_angle_of_repose():
+    x = np.arange(1024) * 0.1
+    z = landforms.ripples(x, x, 2.6, 0.17, 0, lambda name, wavelength, octaves=1: smooth(KEY, name, x, x, wavelength, octaves))
+    slope = np.degrees(np.arctan(np.diff(z, axis=1) / 0.1))
+    assert 24 < -np.percentile(slope, 1) < 31 and np.percentile(slope, 99) < 10

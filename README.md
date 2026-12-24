@@ -77,7 +77,7 @@ export.export(t, "my_terrain")
 ## Method
 
 [docs/method.md](docs/method.md) describes the model, the data, the validation and the limits.
-[docs/oberflaeche.md](docs/oberflaeche.md) (German) lists every property of the surface with its value, its origin and how well it matches Mars.
+[docs/oberflaeche.md](docs/oberflaeche.md) (German) lists every property of the surface with its value, the publication it is based on and how well it matches Mars.
 
 Terrain is computed at Mars scale and then reduced, by default 1:5. The surface is a function of position, so it continues beyond the exported area and can be drawn from single rocks up to a whole volcano.
 
@@ -88,7 +88,7 @@ Terrain is computed at Mars scale and then reduced, by default 1:5. The surface 
 | `global`, MOLA and HRSC (200 m grid) | whole planet | elevation and slope | everything else, roughness chosen to match the slope |
 
 The relief was compared with HiRISE windows that were not used for fitting: [Jezero](docs/validation_jezero.md), [Gale](docs/validation_gale.md).
-Below 4 m only the rock heights and the ripple slopes were compared with published measurements: rocks rise less above the ground and ripples are flatter than on Mars.
+Rocks, craters, ripples, slabs and friction follow published measurements, see [docs/oberflaeche.md](docs/oberflaeche.md).
 
 Traversability follows from step height, slope and soft sand for the configured rover. Soft sand is modelled as low friction without sinkage.
 
@@ -99,7 +99,7 @@ Traversability follows from step height, slope and soft sand for the configured 
 The drive is not limited to the exported area. New ground is computed on the way, at real places from the elevation models.
 
 The web interface contains a six-wheeled rover (1:5) with spring suspension, simulated at 480 Hz, and a LiDAR with a field of view of -52° to 7°.
-Sizes and masses are taken from the Gazebo model, the spring rate from the dampers of the real robot (80 g/mm). Damping, motor torque and friction are assumptions.
+Sizes and masses are taken from the Gazebo model, the spring rate from the dampers of the real robot (80 g/mm). Damping and motor torque are assumptions.
 
 | Key | Function |
 |---|---|

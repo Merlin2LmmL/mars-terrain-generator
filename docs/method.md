@@ -38,11 +38,12 @@ They are added in this order.
 
 | Step | Model | Basis |
 |---|---|---|
-| Ledges | hillsides turn into steps as thick as the rock layers | assumption |
-| Craters | diameters 3 to 720 m, number above D proportional to D⁻², depth 0.2 D when fresh and 0.01 D when worn down | fresh: Daubar et al. (2014), worn down: Homestead Hollow at the InSight landing site |
-| Bedrock | exposed where it rises above a smoothed cover, broken into tilted slabs | assumption |
-| Sand | fills hollows up to a smoothed level, ripples across the wind with a spacing of 2.6 m | spacing: Lapotre et al. (2018), cover: assumption |
+| Ledges | hillsides turn into steps as thick as the rock layers, 1 m by default | thickness: Stack et al. (2010), Banham et al. (2018), share of the hillsides: assumption |
+| Craters | diameters 3 to 720 m, number above D proportional to D⁻², above 100 m to D⁻³·², depth 0.2 D when fresh and 0.01 D when worn down, rim 0.036 D and 0.014 D | number: Golombek et al. (2020), shape: Warner et al. (2020), Watters et al. (2015) |
+| Bedrock | exposed where it rises above a smoothed cover, broken into tilted slabs | share: Swan et al. (2021), size: Jhoti et al. (2024), Chan et al. (2007) |
+| Sand | fills hollows up to a smoothed level, ripples across the wind with a spacing of 2.6 m, a height of 0.065 of it and a lee side of 30° | share: Swan et al. (2021), spacing: Lapotre et al. (2018), height: Kozakiewicz et al. (2024), lee side: Atwood-Stone and McEwen (2013) |
 | Rocks | share of the area covered by rocks larger than D: k exp(-(1.79 + 0.152 / k) D) | Golombek and Rapp (1997) |
+| Shape of rocks | visible height 0.5 D on average, 55 % angular, 20 % of the height below ground | Golombek et al. (2003, 2012, 2021) |
 | Position of rocks | denser below ledges and on crater rims, sparse on sand | Golombek et al. (2021), strength: assumption |
 
 Where a HiRISE model is used no ledges or craters are added, and the landforms do not shift the measured heights above about 4 m. The shares of bedrock, sand and rocks hold on the exported terrain. The land around it uses the same thresholds, so the shares can differ in a terrain that was moved there. All options are listed in [parameters.md](parameters.md), each with its source or marked as an assumption.
@@ -71,14 +72,13 @@ With `--task` the start and the goal are chosen so that the straight line betwee
 
 Median and 5 to 95 % range over windows of 256 x 256 m. The wavelength is in metres on Mars.
 
-Height differences over 4 to 64 m, relief and skewness of 60 generated terrains per region lie within the 95 % range of the real windows in 92 to 98 % (Jezero) and 87 to 98 % (Gale) of the cases. Tables: [Jezero](validation_jezero.md), [Gale](validation_gale.md). `scripts/validate.py` repeats the comparison, `scripts/plot_figures.py` draws the figures.
+Height differences over 4 to 64 m, relief and skewness of 60 generated terrains per region lie within the 95 % range of the real windows in 92 to 98 % (Jezero) and 93 to 97 % (Gale) of the cases. Tables: [Jezero](validation_jezero.md), [Gale](validation_gale.md). `scripts/validate.py` repeats the comparison, `scripts/plot_figures.py` draws the figures.
 
 ## 8. Limits
 
-- Shapes below 4 m are not fitted to measurements. Rock shapes, ledges, ripple heights, sand cover and bedrock cover are assumptions.
-- Rocks rise 0.41 of their diameter above the ground on average, 81 rocks at the InSight landing site 0.61 (Golombek et al. 2021). The lee side of ripples slopes up to 13°, on Mars about 30° (Lapotre et al. 2016).
-- Friction on firm ground is 0.9. The friction angles of 30 to 37° measured by Spirit and Opportunity (Sullivan et al. 2011) correspond to 0.58 to 0.75.
-- Cracks between slabs are narrower than the default grid, so their edges look jagged.
+- Shapes below 4 m follow published sizes and shares from several sites. They were not compared with elevation data of one place.
+- Friction is 0.6 on firm ground and 0.31 on soft sand. The first follows from the friction angles of 30 to 37° measured by Spirit and Opportunity (Sullivan et al. 2011), the second from tests in which a rover got stuck on loose sand at 17° (Heverly et al. 2013). For wheels on rock no value was found.
+- The shares of sand and bedrock are those of the images Curiosity took on its way. They differ from place to place.
 - The roughness was fitted in Jezero and Gale. Elsewhere, for example on young lava or near the poles, it is an extrapolation.
 - Generated terrain is less asymmetric than real terrain: its skewness varies less. Valleys, dunes and layered scarps larger than the listed landforms only appear at real places.
 - Soft sand has low friction, but wheels do not sink in.
