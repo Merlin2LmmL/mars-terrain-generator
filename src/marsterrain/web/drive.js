@@ -202,11 +202,9 @@ const drive = (() => {
 
   // Where the rover is on Mars, or how far from the centre of a generated terrain
   function position() {
-    const { place, scale } = current.settings, [x, y, z] = state.p
+    const { place, scale } = current.settings, [x, y, z] = state.p, { lon, lat } = place ? spot(current.settings, x, y) : {}
     if (!place) return [[t('position'), `${num(x)} m, ${num(y)} m`]]
-    const [, lon0, lat0] = place.split(',').map(Number), RAD = Math.PI / 180, away = Math.hypot(x, y) * scale / 3389500 || 1e-12, b = Math.atan2(x, y), s = Math.sin(lat0 * RAD), c = Math.cos(lat0 * RAD)
-    const lat = Math.asin(s * Math.cos(away) + c * Math.sin(away) * Math.cos(b)), lon = lon0 + Math.atan2(Math.sin(b) * Math.sin(away) * c, Math.cos(away) - s * Math.sin(lat)) / RAD
-    return [[t('position'), `${num(Math.abs(lat / RAD), 5)}° ${lat < 0 ? 'S' : 'N'}, ${num(Math.abs(lon), 5)}° ${lon < 0 ? 'W' : t('east')}`], [t('height'), num(current.info.start_m + current.info.low_m + z * scale, 0) + ' m']]
+    return [[t('position'), `${num(Math.abs(lat), 5)}° ${lat < 0 ? 'S' : 'N'}, ${num(Math.abs(lon), 5)}° ${lon < 0 ? 'W' : t('east')}`], [t('height'), num(current.info.start_m + current.info.low_m + z * scale, 0) + ' m']]
   }
 
   function input() {

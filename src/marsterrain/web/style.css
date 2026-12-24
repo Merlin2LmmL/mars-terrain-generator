@@ -39,6 +39,12 @@ aside footer { padding: 12px 16px; border-top: 1px solid var(--line); }
 .pick button { width: 32px; padding: 0; }
 
 #main { margin-top: 14px; }
+#poses { margin: 14px 0 10px; }
+#poses div { display: grid; grid-template-columns: 1fr 56px 56px 44px 22px; align-items: center; gap: 4px; margin-bottom: 4px; }
+#poses .head { color: var(--soft); font-size: 12px; text-align: right; margin-bottom: 2px; }
+#poses input { min-width: 0; height: 24px; padding: 0 4px; text-align: right; border: 1px solid var(--line); border-radius: 3px; background: none; font-variant-numeric: tabular-nums; appearance: textfield; }
+#poses .undo { visibility: hidden; height: 20px; padding: 0; border: 0; background: none; color: var(--accent); }
+#poses .undo.on { visibility: visible; }
 #controls > .check { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; }
 .check input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
 .field { display: grid; grid-template-columns: 1fr auto 58px 26px; align-items: center; margin-bottom: 10px; }
@@ -113,7 +119,7 @@ i.safe, .mark.safe::before { background: #569660; } i.risky, .mark.risky::before
 #drive kbd { margin-left: 6px; }
 #drive label kbd { margin-left: 0; }
 #drive #driveStop { margin-left: auto; }
-.driving #tabs, .driving #extent, .driving #classes, .driving #heights, .driving #note, .driving #bar { display: none !important; }
+.driving #tabs, .driving #extent, .driving #setters, .driving #classes, .driving #heights, .driving #note, .driving #bar { display: none !important; }
 #readout { display: none; }
 .driving #readout { display: block; position: absolute; top: 12px; left: 12px; min-width: 190px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); pointer-events: none; }
 #driveFacts { width: 100%; border-collapse: collapse; }
@@ -122,15 +128,18 @@ i.safe, .mark.safe::before { background: #569660; } i.risky, .mark.risky::before
 .mark::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
 #driveNote { font-weight: 600; }
 #driveNote:not(:empty) { margin-top: 6px; }
-#driveKeys { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--soft); }
-#driveKeys span:nth-child(even) { text-align: right; }
-#driveKeys kbd { margin-left: 3px; }
+.keys { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; color: var(--soft); }
+.keys span:nth-child(even) { text-align: right; }
+.keys kbd { margin-left: 3px; }
+#driveKeys { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+#flyKeys { display: none; }
+.wide:not(.driving) #flyKeys { display: grid; position: absolute; left: 12px; bottom: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); pointer-events: none; }
 #pad { display: none; }
 @media (pointer: coarse) {
-  .driving #pad { position: absolute; bottom: 20px; left: 20px; display: grid; grid-template-areas: ". u ." "l d r"; gap: 6px; }
+  .driving #pad, .wide #pad { position: absolute; bottom: 20px; left: 20px; display: grid; grid-template-areas: ". u ." "l d r"; gap: 6px; }
   #pad button { width: 58px; height: 58px; font-size: 22px; touch-action: none; user-select: none; }
   #pad button:nth-child(1) { grid-area: u; } #pad button:nth-child(2) { grid-area: l; } #pad button:nth-child(3) { grid-area: d; } #pad button:nth-child(4) { grid-area: r; }
-  #driveKeys, #drive kbd { display: none; }
+  .keys, .wide:not(.driving) #flyKeys, #drive kbd { display: none; }
 }
 
 @media (max-width: 820px) {

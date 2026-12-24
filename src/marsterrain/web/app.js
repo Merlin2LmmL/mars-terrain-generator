@@ -1,5 +1,5 @@
 const WORDS = {
-  de: { preset: 'Vorlage', region: 'Region', more: 'Weitere Parameter', make: 'Erzeugen', task: 'Start und Ziel', natural: 'Oberfläche', height: 'Höhe', hazards: 'Befahrbarkeit', safe: 'sicher', risky: 'riskant',
+  de: { preset: 'Vorlage', region: 'Region', more: 'Weitere Parameter', make: 'Erzeugen', task: 'Start und Ziel automatisch', place: 'Versetzen', lay: 'Lage', outside: 'Außerhalb des Geländes', move: 'Bewegen', climb: 'Höhe', share: 'Gemessen', natural: 'Oberfläche', height: 'Höhe', hazards: 'Befahrbarkeit', safe: 'sicher', risky: 'riskant',
     impassable: 'unpassierbar', export: 'Exportieren', world: 'Weltname', gravity: 'Marsschwerkraft', write: 'Speichern', dice: 'Neuer Seed', other: 'English', parameters: 'Parameter',
     path: 'Sicherer Weg', direct: 'Luftlinie', rocks: 'Steine', relief: 'Höhenunterschied', real: 'Rauheit im HiRISE-Bereich', contours: 'Höhenlinien',
     preview: 'Vorschau', working: 'Berechnung läuft', nopath: 'Kein sicherer Weg vorhanden', saved: 'Gespeichert: ', writing: 'Dateien werden geschrieben', reset: 'Zurücksetzen',
@@ -10,7 +10,7 @@ const WORDS = {
     mapped: 'Kartiert', upright: 'Aufrichten', again: 'Zum Start', stop: 'Beenden', speed: 'Tempo', driven: 'Strecke', tilt: 'Neigung', underground: 'Untergrund', softsand: 'weicher Sand',
     arrived: a => `Ziel erreicht nach ${a} m`, tipped: 'Umgekippt', drivekeys: 'Fahren', shift: 'Umschalt', faster: 'Schneller', packed: 'Heruntergeladen: ', loading: 'Generator wird geladen',
     otherversion: (a, b) => `Link aus Version ${a}, berechnet mit ${b}: Das Gelände kann abweichen` },
-  en: { preset: 'Preset', region: 'Region', more: 'More parameters', make: 'Generate', task: 'Start and goal', natural: 'Surface', height: 'Elevation', hazards: 'Traversability', safe: 'safe', risky: 'risky',
+  en: { preset: 'Preset', region: 'Region', more: 'More parameters', make: 'Generate', task: 'Automatic start and goal', place: 'Move', lay: 'Position', outside: 'Outside the terrain', move: 'Move', climb: 'Altitude', share: 'Measured', natural: 'Surface', height: 'Elevation', hazards: 'Traversability', safe: 'safe', risky: 'risky',
     impassable: 'impassable', export: 'Export', world: 'World name', gravity: 'Mars gravity', write: 'Save', dice: 'New seed', other: 'Deutsch', parameters: 'Parameters',
     path: 'Safe path', direct: 'Straight line', rocks: 'Rocks', relief: 'Height range', real: 'Roughness in HiRISE range', contours: 'Contours',
     preview: 'Preview', working: 'Computing', nopath: 'No safe path', saved: 'Saved: ', writing: 'Writing files', reset: 'Reset',
@@ -55,6 +55,7 @@ function field(key) {
     if (Number.isNaN(v)) return show()
     values[key] = Math.min(f.hi, Math.max(f.lo, +(v / k).toFixed(6)))
     show()
+    if (key === 'size' || key === 'res') coarsen()
     preview()
   }
   range.oninput = () => set(+range.value)
@@ -62,6 +63,18 @@ function field(key) {
   undo.onclick = () => set(base[key] * k)
   show()
   return box
+}
+
+// Large terrains need a wider grid
+const CELLS = SITE ? 2000 : 4000
+function coarsen() {
+  const least = Math.ceil(values.size / CELLS / 0.005 - 1e-6) * 0.005
+  if (values.res < least) {
+    values.res = +least.toFixed(3)
+    document.querySelector('.field[data-key=res]')?.replaceWith(field('res'))
+  }
+  tools.fit()
+  tools.refresh()
 }
 
 // The address holds the seed, the place and all settings that differ from the preset
@@ -81,6 +94,9 @@ function readLink() {
     if (f && v !== '' && Number.isFinite(+v)) values[k] = Math.min(f.hi, Math.max(f.lo, +v))
     if (k === 'seed' && /^\d{1,15}$/.test(v)) values.seed = +v
     if (k === 'task') values.task = v === 'true'
+    if (['start', 'goal'].includes(k) && /^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){1,2}$/.test(v)) values[k] = v
+    if (['east', 'north'].includes(k) && Math.abs(+v) <= 1e5) values[k] = +v
+    if (k === 'variant' && /^\d{1,3}$/.test(v)) values.variant = +v
     if (k === 'region' && info.regions.includes(v)) values.region = v
     if (k === 'place' && /^\w+(,-?\d+(\.\d+)?){2}$/.test(v)) values.place = v
   }
@@ -112,13 +128,14 @@ function build(preset = $('preset').value) {
     return d
   }))
   place.refresh()
+  tools.refresh()
   facts()
   model?.pins?.forEach(p => p.name())
   draw()
 }
 
 $('preset').onchange = () => {
-  const keep = { seed: values.seed, region: values.region, size: values.size, place: values.place, task: values.task }
+  const keep = { seed: values.seed, region: values.region, size: values.size, res: values.res, place: values.place, task: values.task, start: values.start, goal: values.goal, east: values.east, north: values.north }
   base = { ...info.presets[$('preset').value].values }
   values = { ...base, ...keep }
   build()
@@ -130,9 +147,18 @@ $('task').onchange = () => {
   if (current && !current.preview) make(false)
 }
 $('region').onchange = () => { values.region = $('region').value; preview() }
-$('seed').onchange = () => { values.seed = Math.max(0, Math.floor(+$('seed').value) || 0); $('seed').value = values.seed; preview() }
-$('dice').onclick = () => { values.seed = Math.floor(Math.random() * 1e6); $('seed').value = values.seed; preview() }
+$('seed').onchange = () => { values.seed = Math.max(0, Math.floor(+$('seed').value) || 0); values.variant = 0; $('seed').value = values.seed; preview() }
+$('dice').onclick = () => { values.seed = Math.floor(Math.random() * 1e6); values.variant = 0; $('seed').value = values.seed; preview() }
 $('lang').onclick = () => { lang = localStorage.lang = lang === 'de' ? 'en' : 'de'; build(); say(current?.preview ? t('preview') : '') }
+
+// Another surface: its terrain lies at the origin and has no poses yet
+const fresh = () => Object.assign(values, { east: 0, north: 0, start: '', goal: '', variant: 0 })
+// Longitude and latitude x m east and y m north of the centre of a terrain
+function spot(s, x = 0, y = 0) {
+  const [, lon0, lat0] = s.place.split(',').map(Number), RAD = Math.PI / 180, e = s.east + x, n = s.north + y
+  const away = Math.hypot(e, n) * s.scale / 3389500 || 1e-12, b = Math.atan2(e, n), sin = Math.sin(lat0 * RAD), cos = Math.cos(lat0 * RAD), lat = Math.asin(sin * Math.cos(away) + cos * Math.sin(away) * Math.cos(b))
+  return { lon: lon0 + Math.atan2(Math.sin(b) * Math.sin(away) * cos, Math.cos(away) - sin * Math.sin(lat)) / RAD, lat: lat / RAD }
+}
 
 // ---------- generator: local server or Python in the browser ----------
 
@@ -155,6 +181,7 @@ const engine = SITE ? {
   settings: async () => (await get('settings.json')).json(),
   first: async () => (await get('start/made.json')).json(),
   make: (settings, rough) => python('make', settings, rough),
+  plan: (id, settings) => python('plan', id, settings),
   mesh: async id => id === 'start' ? (await get('start/mesh')).arrayBuffer() : (await python('mesh', id)).buffer,
   landscape: (settings, attempt) => python('landscape', settings, attempt),
   tile: async (...at) => (await python('tile', ...at)).buffer,
@@ -178,6 +205,7 @@ const engine = SITE ? {
   settings: async () => (await get('/api/settings')).json(),
   first: () => ask('/api/terrain', { settings: values }),
   make: (settings, rough) => ask('/api/terrain', { settings, preview: rough }),
+  plan: (id, settings) => ask('/api/plan', { id, settings }),
   mesh: async id => (await get(`/api/terrain/${id}/mesh`)).arrayBuffer(),
   landscape: (settings, attempt) => ask('/api/landscape', { settings, attempt }),
   tile: async (...at) => (await get('/api/tile/' + at.join('/'))).arrayBuffer(),
@@ -219,7 +247,7 @@ async function make(rough, first = false) {
     const asked = ready ? { ...info.defaults } : { ...values }, build = async quick => { const made = await (ready ? engine.first() : engine.make(asked, quick)); made.settings = asked; await show(made); return made }
     if (!rough && !ready && JSON.stringify(current?.settings) !== JSON.stringify(asked)) { await build(true); say(t('working')) }
     const made = await build(rough)
-    const failed = !rough && made.info.task_ok === false
+    const failed = !rough && (made.info.task_ok === false || !!made.task && made.task.safe_path_m === null)
     say(rough ? t('preview') : failed ? t('nopath') : '', failed)
   } catch (e) { say(e.message === 'no-data' ? t('nodata') : e.message, true) }
   running = false
@@ -241,9 +269,10 @@ $('options').onsubmit = async e => {
 function facts() {
   if (!current) return
   const r = current.result, k = current.task, about = current.preview ? '~' : '', rows = []
-  if (k) rows.push([t('path'), num(k.safe_path_m) + ' m'], [t('direct'), num(k.straight_line_m) + ' m'])
+  if (k) rows.push([t('path'), k.safe_path_m === null ? '–' : num(k.safe_path_m) + ' m'], [t('direct'), num(k.straight_line_m) + ' m'])
   if (!current.preview) rows.push([t('risky'), num(100 * r.risky) + ' %'], [t('impassable'), num(100 * r.impassable) + ' %'])
   rows.push([t('relief'), num(current.info.relief_m, 2) + ' m'], [t('rocks'), about + num(current.info.rocks, 0)])
+  if (current.settings.place && !current.settings.place.startsWith('global,')) rows.push([t('share'), num(100 * r.measured, 0) + ' %'])
   const checks = Object.values(current.info.real_range), good = checks.filter(c => c.inside).length
   if (checks.length) rows.push([t('real'), `${good} / ${checks.length}`])
   $('facts').replaceChildren(...rows.map(([a, b]) => {
@@ -284,6 +313,7 @@ let queued = 0
 function draw() { queued ||= requestAnimationFrame(() => { queued = 0; if (model && !drive.active) render() }) }     // the test drive draws by itself
 function render() {
   if (outside) landscape.update()
+  if (model) model.position.z = wide() ? -landscape.bend * (camera.position.x ** 2 + camera.position.y ** 2) : 0
   if (wide()) {
     if (!drive.active) camera.position.z = Math.max(camera.position.z, landscape.height(camera.position.x, camera.position.y) + 0.5)
     sky.position.copy(camera.position)
@@ -445,6 +475,7 @@ async function widen(on) {
     if (!await landscape.open(current)) return
   }
   outside = on
+  document.body.classList.toggle('wide', on)
   document.querySelectorAll('#extent button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.extent === 'wide') === on))
   if (on && view === 'hazards') $('tabs').querySelector('[data-view=natural]').click()
   $('tabs').querySelector('[data-view=hazards]').disabled = on
@@ -500,12 +531,12 @@ async function show(made) {
   next.children.forEach(m => { m.castShadow = m.receiveShadow = m.block = true })
   const mid = z.reduce((a, b) => a + b, 0) / z.length, [lo, hi] = z.reduce(([a, b], h) => [Math.min(a, h), Math.max(b, h)], [Infinity, -Infinity])
   surroundings.add(next, z, n, half, mid, lo)
-  if (made.task) next.add(...route(made.task, half / 15))
+  poses(next, made)
   if (model) {
     scene.remove(model)
     model.traverse(o => { if (o.shared) return; o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose() })
   }
-  model = Object.assign(next, { land, half, mid, lo, hi, pins: next.children.filter(m => m.name instanceof Function) })
+  model = Object.assign(next, { land, half, mid, lo, hi, z, n, step, pins: next.pins })
   scene.add(model)
   if (outside && !await landscape.open(made)) return
   rescale([lo, hi])
@@ -516,17 +547,38 @@ async function show(made) {
   facts()
   legend()
   draw()
-  if (made.task && !made.preview) park(next, made.task.start, z, n, step).catch(() => {})
+  if (!made.preview) rest(next, made)
+}
+
+// Start, goal and path of a terrain, instead of those before
+function poses(group, made) {
+  for (const m of group.children.filter(m => m.pose)) { group.remove(m); m.traverse(o => { if (!o.shared) { o.geometry?.dispose(); o.material?.dispose() } }) }
+  const start = made.task?.start ?? (made.settings.start && made.spawn), added = start ? route(made.task, start, group.half ?? made.size / 2) : []
+  added.forEach(m => { m.pose = true })
+  if (added.length) group.add(...added)
+  group.pins = added.filter(m => m.name instanceof Function)
+  if (group === model) rest(group, made)
+}
+function rest(group, made) {
+  const start = made.task?.start ?? (made.settings.start && made.spawn)
+  if (start) park(group, made, start).catch(() => {})
+}
+// Flat arrow of length 2 that shows a heading
+function arrow(colour) {
+  const s = new THREE.Shape([[0, -0.1], [1.3, -0.1], [1.3, -0.35], [2, 0], [1.3, 0.35], [1.3, 0.1], [0, 0.1]].map(p => new THREE.Vector2(...p)))
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).convertSRGBToLinear(), side: THREE.DoubleSide, transparent: true, depthTest: false, fog: false }))
+  m.renderOrder = 1
+  return m
 }
 
 // The rover at the start
-async function park(group, start, z, n, step) {
-  const size = values.rover_length / 0.4, body = await roverModel.build(), car = roverModel.terrain(z, n, step, size)
-  if (group !== model) return
+async function park(group, made, start) {
+  const { z, n, step } = group, size = values.rover_length / 0.4, body = await roverModel.build(), car = roverModel.terrain(z, n, step, size)
+  if (group !== model || made.task !== current.task || made.spawn !== current.spawn) return
   car.put(start.x / size, start.y / size, start.yaw)
   car.run(1.5, 0, 0)
   body.pose(car.state, size)
-  body.group.still = true
+  body.group.still = body.group.pose = true
   body.group.visible = !drive.active
   body.group.traverse(o => { o.shared = true })
   group.add(body.group)
@@ -537,7 +589,7 @@ function home() {
   const { half, mid } = model
   camera.fov = 42
   camera.updateProjectionMatrix()
-  if (framed !== half) {
+  if (framed !== half && !(outside && landscape.complete)) {
     camera.position.set(-1.3 * half, -2.65 * half, 1.95 * half + mid)
     orbit.target.set(-0.02 * half, -0.2 * half, mid - 0.05 * half)
     orbit.update()
@@ -546,11 +598,11 @@ function home() {
   draw()
 }
 
-function route(task, big) {
-  const line = new THREE.CatmullRomCurve3(task.path.filter((_, i) => i % 3 === 0 || i === task.path.length - 1).map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.05)))
+function route(task, from, half) {
+  const big = half / 15, line = task?.path.length > 1 && new THREE.CatmullRomCurve3(task.path.filter((_, i) => i % 3 === 0 || i === task.path.length - 1).map(q => new THREE.Vector3(q[0], q[1], q[2] + 0.05)))
   const tube = radius => new THREE.Mesh(new THREE.TubeGeometry(line, 2 * task.path.length, radius, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }))
-  const thick = tube(0.03 * big), thin = tube(0.006)
-  thick.still = thin.wide = true
+  const ways = line ? [tube(0.03 * big), tube(0.006)] : []
+  if (line) ways[0].still = ways[1].wide = true
   const pin = (at, key, colour) => {
     const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).convertSRGBToLinear() }), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * big, 0.03 * big, 1.5 * big), m)
     pole.rotation.x = Math.PI / 2
@@ -575,12 +627,13 @@ function route(task, big) {
     pole.position.z = 0.75 * big
     sign.position.z = 1.6 * big
     g.add(pole, sign)
+    if (at.yaw !== undefined && key === 'goal') { const a = arrow(colour); a.rotation.z = at.yaw; a.position.z = 0.05; a.scale.setScalar(big); g.add(a) }
     g.position.set(at.x, at.y, at.z)
     return g
   }
-  const start = pin(task.start, 'start', '#1f5f8b')
+  const start = pin(from, 'start', '#1f5f8b')
   start.still = true
-  return [thick, thin, start, pin(task.goal, 'goal', '#a5352a')]
+  return [...ways, start, ...(task ? [pin(task.goal, 'goal', '#a5352a')] : [])]
 }
 
 function legend() {

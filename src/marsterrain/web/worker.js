@@ -16,7 +16,7 @@ def call(name, args):
         result = getattr(engine, name)(*json.loads(args))
     except net.Wanted as e:
         result = dict(wanted=e.parts)
-    except (ValueError, TypeError, MemoryError, OSError) as e:
+    except (ValueError, TypeError, KeyError, MemoryError, OSError) as e:
         result = dict(error=str(e) or 'not enough memory')
     return result if isinstance(result, bytes) else json.dumps(result)
 

@@ -244,6 +244,7 @@ const place = (() => {
     legend()
   }
   async function use(p) {
+    fresh()
     values.place = `${p.model},${p.lon},${p.lat}`
     const rocks = (await layers.load('rocks')).nearest(p.lon, p.lat), { lo, hi } = info.fields.rocks
     if (rocks === rocks) values.rocks = Math.min(hi, Math.max(lo, rocks / 100))
@@ -257,8 +258,8 @@ const place = (() => {
     $('where').hidden = !real
     $('regionPick').hidden = real && !estimated
     if (real) {
-      const [m, lon, lat] = values.place.split(',')
-      $('placeName').textContent = label({ lon: +lon, lat: +lat }) + (estimated ? `, ${t('guess')}` : '')
+      const [m] = values.place.split(',')
+      $('placeName').textContent = label(spot(values)) + (estimated ? `, ${t('guess')}` : '')
       $('placeName').title = estimated ? t('estimated') : m
     }
     document.querySelectorAll('.field').forEach(f => { f.hidden = real && !estimated && info.from_data.includes(f.dataset.key) })
@@ -266,7 +267,7 @@ const place = (() => {
   }
 
   $('source').onclick = e => {
-    if (e.target.dataset.source === 'made' && values.place) { values.place = ''; refresh(); make(true) }
+    if (e.target.dataset.source === 'made' && values.place) { values.place = ''; fresh(); build(); make(true) }
     if (e.target.dataset.source === 'real' && !values.place) show().catch(e => tell(e.message, true))
   }
   $('openMap').onclick = () => show().catch(e => tell(e.message, true))

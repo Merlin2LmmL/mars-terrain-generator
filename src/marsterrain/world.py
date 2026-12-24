@@ -20,7 +20,7 @@ COARSE = 0.8            # m; grid for everything that is smoothed over metres
 REACH = 36.0            # m; how far the smoothing looks beyond a window
 NODE = 12.8             # m; grid on which the 200 m elevation model is evaluated
 EDGE = 16.0             # m; transition around gaps of a HiRISE model
-BORDER = 150.0          # m; ragged transition along its outer edge
+BORDER = 250.0          # m; ragged transition along its outer edge
 JOIN, FADE = 40.0, 3000.0       # m; grid of the offset between both models, and how far it reaches beyond the HiRISE model
 SMALLEST = 3.3          # m; wider grids do not show ledges, slabs, sand and rocks
 CRATER_CELL, ROCK_CELL = 64.0, 12.8
@@ -82,7 +82,7 @@ class World:
         freq, psd = relief.draw_spectrum(s.region, rng(self.key, "spectrum"))
         self.waves = relief.octaves(relief.power_law(freq, psd * max(s.relief, 1e-6)**2))
         self.tilt = np.zeros(2)
-        self.start, self.shift, self.calm, self.fine = 0.0, 0.0, 1.0, None
+        self.start, self.shift, self.fine = 0.0, 0.0, None
         if not s.place:
             self.tilt = s.relief * relief.draw_tilt(s.region, psd, rng(self.key, "tilt"))
         else:
@@ -117,9 +117,6 @@ class World:
         u, v = np.meshgrid(side, side)
         self.shift = float(np.nanmedian(z - self._elevation(u, v, self.dx)))
         self.start = float(whole[len(side) // 2, len(side) // 2])
-        short = lambda a: np.std((a - gaussian_filter(a, 8))[8:-8, 8:-8])
-        expected = self.typical * self._noise_sum(side, side, 1.0, self.waves, "relief")
-        self.calm = float(np.clip(short(whole) / short(expected), 0.1, 10))
 
     def _elevation(self, x, y, dx):
         """Global elevation model in the resolution that suits the grid spacing."""
@@ -151,14 +148,36 @@ class World:
 
         Both are continued beyond its edges, so that the models meet without a step.
         """
-        x, y, gap, _ = self._measured
-        gap, known, (u, v) = gap.copy(), ~np.isnan(gap), np.meshgrid(x, y)
-        gap[known] -= self._elevation(u[known], v[known], NODE)
+        x, y, model, depth = self._measured
+        known, ground = ~np.isnan(model), self._elevation(*np.meshgrid(x, y), NODE)
+        inner = known & (depth.layers["depth"] > 2 * JOIN)          # the outermost points are often wrong
+        known = inner if inner.any() else known
         away, near = distance_transform_edt(~known, return_indices=True)
-        gap = gap[tuple(near)]
-        far, fade = smoothstep(away * JOIN / 400), np.exp(-(away * JOIN / FADE)**2)
+        gap = (model - ground)[tuple(near)]
+        far, fade = smoothstep(away * JOIN / 160), np.exp(-(away * JOIN / FADE)**2)
         gap = (1 - far) * gap + far * gaussian_filter(gap, 200 / JOIN)
-        return Smoothed(x, y, JOIN, dict(offset=self.shift + (gap - self.shift) * fade, rough=self.calm**fade))
+        calm = self._calm(x, y, known) - np.log(self.law(np.hypot(*np.gradient(ground, JOIN))))
+        calm = calm * fade + calm[known].mean() * (1 - fade)
+        return Smoothed(x, y, JOIN, dict(offset=self.shift + (gap - self.shift) * fade, rough=np.exp(np.clip(calm, -4, 2))))
+
+    def _calm(self, x, y, known):
+        """Logarithm of the height of bumps up to about 100 m wide in the HiRISE model, relative to the noise layers.
+
+        The mean of the logarithm, so that single rims and scarps do not count too much.
+        """
+        cell = JOIN / 4
+        short = lambda a: np.log(np.abs(a - gaussian_filter(a, 3)) + 1e-3)
+        rows, columns = (slice(i[0], i[-1] + 1) for i in (np.flatnonzero(known.any(a)) for a in (1, 0)))
+        finer = lambda v: (v[:, None] + cell * np.array([-1.5, -0.5, 0.5, 1.5])).ravel()
+        z = short(self._model(finer(x[columns]), finer(y[rows]), cell))
+        bumps = np.full(known.shape, np.nan)
+        bumps[rows, columns] = z.reshape(len(z) // 4, 4, -1, 4).mean((1, 3))
+        seen, side = ~np.isnan(bumps), cell * np.arange(200)
+        if not seen.any() or not self.waves:
+            return np.zeros(known.shape)
+        bumps = gaussian_filter(np.where(seen, bumps, 0), 600 / JOIN) / np.maximum(gaussian_filter(seen.astype(float), 600 / JOIN), 1e-9)
+        near = distance_transform_edt(~seen, return_distances=False, return_indices=True)
+        return gaussian_filter(bumps[tuple(near)], 200 / JOIN) - short(self._noise_sum(side, side, cell, self.waves, "relief")).mean()
 
     def _noise_sum(self, x, y, dx, waves, name):
         shown = [(spacing, h) for spacing, h in waves if spacing >= 1.5 * dx]
@@ -182,7 +201,8 @@ class World:
         real = self._model(gx, gy, step)
         gaps = np.isnan(real)
         depth = self._measured[3].grid("depth", x, y)
-        share = smoothstep((depth + BORDER * (0.25 * smooth(self.key, "border", x, y, 260.0, 4) - 0.4)) / BORDER)
+        ragged = 0.25 * smooth(self.key, "border", x, y, 260.0, 4) if dx < 60 and 0 < depth.max() and depth.min() < 2 * BORDER else 0
+        share = smoothstep((depth + BORDER * (ragged - 0.4)) / BORDER)
         # the terrain at the origin stays measured even if it lies close to the edge
         share = np.maximum(share, smoothstep((1.5 * self.half + JOIN - np.hypot(x[None, :], y[:, None])) / JOIN))
         if gaps.any() or share.min() < 1:

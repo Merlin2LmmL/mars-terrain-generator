@@ -28,6 +28,7 @@
     <label class="pick" id="regionPick"><span data-t="region"></span><select id="region"></select></label>
     <label class="pick"><span>Seed</span><input id="seed" type="number" min="0" step="1"><button id="dice">⟳</button></label>
     <div id="main"></div>
+    <div id="poses"></div>
     <label class="check"><input id="task" type="checkbox"><span data-t="task"></span></label>
     <details id="more"><summary data-t="more"></summary><div id="groups"></div></details>
   </div>
@@ -39,6 +40,7 @@
       <button data-view="natural" data-t="natural" aria-pressed="true"></button><button data-view="height" data-t="height" aria-pressed="false"></button><button data-view="hazards" data-t="hazards" aria-pressed="false"></button>
     </div>
     <div id="extent" class="switch"><button data-extent="cut" data-t="cutout" aria-pressed="true"></button><button data-extent="wide" data-t="land" aria-pressed="false"></button></div>
+    <div id="setters" class="switch"><button data-set="place" data-t="place" aria-pressed="false"></button><button data-set="start" data-t="start" aria-pressed="false"></button><button data-set="goal" data-t="goal" aria-pressed="false"></button></div>
     <div id="classes" hidden><i class="safe"></i><span data-t="safe"></span><i class="risky"></i><span data-t="risky"></span><i class="impassable"></i><span data-t="impassable"></span></div>
     <div id="heights" hidden><span id="lowest"></span><i id="ramp"></i><span id="highest"></span><span id="gap"></span></div>
     <div id="note" role="status"></div>
@@ -52,10 +54,11 @@
   </div>
   <div id="stage">
     <canvas id="view"></canvas>
+    <div id="flyKeys" class="keys"><span data-t="move"></span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span data-t="climb"></span><span><kbd>Q</kbd><kbd>E</kbd></span><span data-t="faster"></span><span><kbd data-t="shift"></kbd></span></div>
     <div id="readout">
       <table id="driveFacts"></table>
       <div id="driveNote" role="status"></div>
-      <div id="driveKeys"><span data-t="drivekeys"></span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span data-t="faster"></span><span><kbd data-t="shift"></kbd></span></div>
+      <div id="driveKeys" class="keys"><span data-t="drivekeys"></span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span data-t="faster"></span><span><kbd data-t="shift"></kbd></span></div>
     </div>
     <div id="pad"><button data-key="w">↑</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div>
   </div>
@@ -109,5 +112,6 @@
 <script src="globe.js"></script>
 <script src="map.js"></script>
 <script src="drive.js"></script>
+<script src="tools.js"></script>
 </body>
 </html>

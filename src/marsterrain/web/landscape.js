@@ -1,7 +1,7 @@
 // The land around the terrain, without end: square tiles from the generator, smaller and finer close to the camera and the rover
 const landscape = (() => {
   const RADIUS = 3389500, LANES = 8, MOST = 1000, FINER = 1.7
-  const group = new THREE.Group(), tiles = new Map(), eye = new THREE.Vector3(), box = new THREE.Box3(), view = new THREE.Frustum(), combined = new THREE.Matrix4()
+  const group = new THREE.Group(), tiles = new Map(), eye = new THREE.Vector3(), shift = new THREE.Vector3(), box = new THREE.Box3(), view = new THREE.Frustum(), combined = new THREE.Matrix4()
   const loading = new Set()
   let about = null, busy = 0, round = 0, version = 0, floor = 0, wanted = [], shape = null, material = null, complete = false      // complete: everything in view has arrived once
   scene.add(group)
@@ -89,8 +89,8 @@ const landscape = (() => {
     t.hidden = about.bend && flat > Math.sqrt(Math.max(0, eye.z - floor) / about.bend) + Math.sqrt(Math.max(0, high - floor) / about.bend) + size     // below the horizon
     if (t.hidden) { t.covered = true; return t }
     const far = Math.min(Math.hypot(flat, Math.max(0, eye.z - high)), aside)
-    box.min.set(x, y, low - about.low - about.bend * (flat + 1.5 * size) ** 2)
-    box.max.set(x + size, y + size, high - about.low - sunk + 0.1 * size)
+    box.min.set(x - about.x, y - about.y, low - about.low - about.bend * (flat + 1.5 * size) ** 2)
+    box.max.set(x - about.x + size, y - about.y + size, high - about.low - sunk + 0.1 * size)
     t.inside = view.intersectsBox(box)
     const reach = size * (level < 4 ? 1.2 : 0.8), basic = level && far < reach, near = level && far < reach * (drive.active ? 1 : FINER), parts = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([a, b]) => [2 * i + a, 2 * j + b])
     // Tiles between the coarsest and the ones in view are only needed around the camera, where they tell how high the ground is
@@ -112,8 +112,7 @@ const landscape = (() => {
     if (!about) return
     round++
     camera.updateMatrixWorld()
-    eye.copy(camera.position)
-    eye.z += about.low
+    eye.copy(camera.position).add(shift.set(about.x, about.y, about.low))
     view.setFromProjectionMatrix(combined.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     wanted = []
     const top = about.levels - 1, size = about.step * about.cells * 2 ** top, i = Math.floor(eye.y / size), j = Math.floor(eye.x / size), roots = []
@@ -135,6 +134,8 @@ const landscape = (() => {
 
   // A regular grid of heights around a point with the spacing of a level, from the finest tiles that have arrived
   function patch(x, y, level, cells) {
+    x += about.x
+    y += about.y
     const step = about.step * 2 ** level, n = cells + 1, i0 = Math.round(y / step) - cells / 2, j0 = Math.round(x / step) - cells / 2, N = about.cells, z = new Float32Array(n * n), ground = level ? null : new Uint8Array(n * n)
     let whole = true
     for (let bi = Math.floor(i0 / N); bi * N < i0 + n; bi++) for (let bj = Math.floor(j0 / N); bj * N < j0 + n; bj++) {
@@ -149,10 +150,12 @@ const landscape = (() => {
         if (ground) ground[q] = t.ground[4 * (Math.round(v) * (N + 1) + Math.round(u)) + 3]
       }
     }
-    return { z, ground, n, step, x0: j0 * step, y0: i0 * step, whole }
+    return { z, ground, n, step, x0: j0 * step - about.x, y0: i0 * step - about.y, whole }
   }
 
   function height(x, y) {
+    x += about.x
+    y += about.y
     for (let l = 0; l < about.levels; l++) {
       const size = about.step * about.cells * 2 ** l, t = tiles.get(`${l}/${Math.floor(y / size)}/${Math.floor(x / size)}`), k = about.cells / size
       if (t?.mesh) return t.z[Math.round(y * k - t.i * about.cells) * (about.cells + 1) + Math.round(x * k - t.j * about.cells)] - about.low
@@ -164,7 +167,7 @@ const landscape = (() => {
     const seen = [], p = new THREE.Vector3(), N = about.cells
     for (const t of tiles.values()) if (t.shown) for (let i = 0; i <= N; i += N / 8) for (let j = 0; j <= N; j += N / 8) {
       const h = t.z[i * (N + 1) + j] - about.low, x = (t.j + j / N) * t.size, y = (t.i + i / N) * t.size
-      p.set(x, y, h - about.bend * ((x - eye.x) ** 2 + (y - eye.y) ** 2)).project(camera)
+      p.set(x - about.x, y - about.y, h - about.bend * ((x - eye.x) ** 2 + (y - eye.y) ** 2)).project(camera)
       if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) seen.push(h)
     }
     seen.sort((a, b) => a - b)
@@ -180,25 +183,26 @@ const landscape = (() => {
     material?.dispose()
   }
   async function open(made) {
-    const key = JSON.stringify([made.settings, made.info.attempt])
+    const { east, north, start, goal, task, variant, ...ground } = made.settings, key = JSON.stringify([ground, made.info.attempt]), low = made.info.low_m / made.settings.scale
     if (about?.key !== key) {
+      if (about?.place !== made.settings.place) framed = 0
       close()
       const a = await engine.landscape(made.settings, made.info.attempt || 0)
       if (made !== current) return false
       close()
       const bend = made.settings.place ? made.settings.scale / (2 * RADIUS) : 0
-      about = { ...a, key, bend, focus: null, reach: a.step * a.cells * 2 ** (a.levels - 1) }
+      about = { ...a, key, place: made.settings.place, bend, focus: null, reach: a.step * a.cells * 2 ** (a.levels - 1) }
       if (shape?.n !== a.cells + 1) shape = triangles(a.cells)
       material = landMaterial({ vertexColors: true }, bend)
-    }
-    about.low = made.info.low_m / made.settings.scale
-    group.position.z = -about.low
+    } else if (outside) for (const p of [camera.position, orbit.target]) p.add(shift.set(about.x - east, about.y - north, about.low - low))        // the view stays where it is
+    Object.assign(about, { x: east, y: north, low })
+    group.position.set(-east, -north, -low)
     return true
   }
   return {
     group, open, update, patch, close,
-    focus(p) { if (about) about.focus = p },
+    focus(p) { if (about) about.focus = p && { x: p.x + about.x, y: p.y + about.y } },
     range, height,
-    get reach() { return about?.reach ?? 0 }, get complete() { return complete }, get version() { return version }, get loading() { return busy + wanted.length }, get tiles() { return tiles },
+    get reach() { return about?.reach ?? 0 }, get bend() { return about?.bend ?? 0 }, get complete() { return complete }, get version() { return version }, get loading() { return busy + wanted.length }, get tiles() { return tiles },
   }
 })()
