@@ -71,7 +71,7 @@ With `--task` the start and the goal are chosen so that the straight line betwee
 
 Median and 5 to 95 % range over windows of 256 x 256 m. The wavelength is in metres on Mars.
 
-Height differences over 4 to 64 m, relief and skewness of 60 generated terrains per region lie within the 95 % range of the real windows in 92 to 100 % (Jezero) and 87 to 100 % (Gale) of the cases. Tables: [Jezero](validation_jezero.md), [Gale](validation_gale.md). `scripts/validate.py` repeats the comparison, `scripts/plot_figures.py` draws the figures.
+Height differences over 4 to 64 m, relief and skewness of 60 generated terrains per region lie within the 95 % range of the real windows in 92 to 98 % (Jezero) and 87 to 98 % (Gale) of the cases. Tables: [Jezero](validation_jezero.md), [Gale](validation_gale.md). `scripts/validate.py` repeats the comparison, `scripts/plot_figures.py` draws the figures.
 
 ## 8. Limits
 

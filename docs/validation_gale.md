@@ -6,12 +6,12 @@ Columns: median and 5-95 % range. *Inside*: share of generated terrains within t
 
 | Quantity | real, used for fitting | real, held out | generated | inside |
 |---|---|---|---|---|
-| height difference over 4 m (m) | 0.31 (0.16 to 1.51) | 0.42 (0.20 to 1.54) | 0.28 (0.13 to 1.14) | 87 % |
-| height difference over 8 m (m) | 0.54 (0.27 to 2.92) | 0.74 (0.35 to 2.94) | 0.52 (0.22 to 2.25) | 90 % |
-| height difference over 16 m (m) | 0.92 (0.41 to 5.69) | 1.29 (0.57 to 5.56) | 0.98 (0.36 to 4.33) | 90 % |
-| height difference over 32 m (m) | 1.58 (0.63 to 10.51) | 2.09 (0.88 to 9.48) | 1.77 (0.55 to 7.97) | 90 % |
-| height difference over 64 m (m) | 2.58 (0.93 to 18.38) | 3.82 (1.20 to 17.46) | 2.71 (0.71 to 13.64) | 92 % |
-| relief of the window (m) | 14.59 (5.52 to 109.72) | 21.71 (6.49 to 92.80) | 15.24 (4.34 to 85.59) | 90 % |
-| skewness | 0.16 (-1.13 to 1.29) | 0.27 (-0.75 to 1.33) | 0.17 (-0.27 to 0.55) | 100 % |
+| height difference over 4 m (m) | 0.31 (0.16 to 1.51) | 0.42 (0.20 to 1.54) | 0.30 (0.13 to 1.14) | 87 % |
+| height difference over 8 m (m) | 0.54 (0.27 to 2.92) | 0.74 (0.35 to 2.94) | 0.56 (0.22 to 2.25) | 90 % |
+| height difference over 16 m (m) | 0.92 (0.41 to 5.69) | 1.29 (0.57 to 5.56) | 1.03 (0.37 to 4.33) | 90 % |
+| height difference over 32 m (m) | 1.58 (0.63 to 10.51) | 2.09 (0.88 to 9.48) | 1.81 (0.55 to 7.97) | 92 % |
+| height difference over 64 m (m) | 2.58 (0.93 to 18.38) | 3.82 (1.20 to 17.46) | 2.81 (0.71 to 13.64) | 92 % |
+| relief of the window (m) | 14.59 (5.52 to 109.72) | 21.71 (6.49 to 92.80) | 15.38 (4.33 to 85.59) | 90 % |
+| skewness | 0.16 (-1.13 to 1.29) | 0.27 (-0.75 to 1.33) | 0.13 (-0.39 to 0.55) | 98 % |
 
 Real places differ from each other: compare the two real columns before judging the generated one. Shapes smaller than 4 m are not tested here.
