@@ -75,7 +75,10 @@ Height differences over 4 to 64 m, relief and skewness of 60 generated terrains 
 
 ## 8. Limits
 
-- Nothing below 4 m has been compared with measurements. Rock shapes, ledges, ripple heights, sand cover and bedrock cover are assumptions.
+- Shapes below 4 m are not fitted to measurements. Rock shapes, ledges, ripple heights, sand cover and bedrock cover are assumptions.
+- Rocks rise 0.41 of their diameter above the ground on average, 81 rocks at the InSight landing site 0.61 (Golombek et al. 2021). The lee side of ripples slopes up to 13°, on Mars about 30° (Lapotre et al. 2016).
+- Friction on firm ground is 0.9. The friction angles of 30 to 37° measured by Spirit and Opportunity (Sullivan et al. 2011) correspond to 0.58 to 0.75.
+- Cracks between slabs are narrower than the default grid, so their edges look jagged.
 - The roughness was fitted in Jezero and Gale. Elsewhere, for example on young lava or near the poles, it is an extrapolation.
 - Generated terrain is less asymmetric than real terrain: its skewness varies less. Valleys, dunes and layered scarps larger than the listed landforms only appear at real places.
 - Soft sand has low friction, but wheels do not sink in.
