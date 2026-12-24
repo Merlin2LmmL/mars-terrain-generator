@@ -110,7 +110,7 @@ const drive = (() => {
   }
   function present(mode) {
     surroundings.arrange(mode === 'points')
-    scan.points.visible = mode !== 'terrain'
+    scan.points.visible = trail.visible = mode !== 'terrain'
     if (mode === 'points') scene.background = NIGHT
   }
   // Main view, and in the corner the map as the LiDAR builds it

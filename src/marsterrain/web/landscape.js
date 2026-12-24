@@ -9,15 +9,16 @@ const landscape = (() => {
 
   // ---------- tiles ----------
 
-  // All tiles share the same triangles. Each has an edge that hangs down and hides gaps to coarser neighbours.
+  // All tiles share the same triangles. Each has a rim that hangs down and hides gaps to coarser neighbours.
   function triangles(cells) {
-    const n = cells + 1, index = [], edges = [k => k, k => cells * n + cells - k, k => (cells - k) * n, k => k * n + cells]
+    const n = cells + 1, index = [], rim = [], edges = [k => k, k => cells * n + cells - k, k => (cells - k) * n, k => k * n + cells]
     for (let i = 0; i < cells; i++) for (let j = 0; j < cells; j++) { const a = i * n + j; index.push(a, a + 1, a + n, a + 1, a + n + 1, a + n) }
-    edges.forEach((at, e) => { for (let k = 0; k < cells; k++) { const a = n * n + e * n + k; index.push(a, a + 1, at(k), a + 1, at(k + 1), at(k)) } })
-    return { n, index: new THREE.BufferAttribute(new Uint16Array(index), 1), edge: edges.flatMap(at => Array.from({ length: n }, (_, k) => at(k))) }
+    edges.forEach((at, e) => { for (let k = 0; k < cells; k++) { const a = n * n + e * n + k; rim.push(a, a + 1, at(k), a + 1, at(k + 1), at(k)) } })
+    const triangles = list => new THREE.BufferAttribute(new Uint16Array(list), 1)
+    return { n, top: triangles(index), rim: triangles(rim), whole: triangles([...index, ...rim]), edge: edges.flatMap(at => Array.from({ length: n }, (_, k) => at(k))) }
   }
   function fill(t, data) {
-    const { n, index, edge } = shape, count = n * n, [rocks, low, high] = new Float32Array(data, 0, 4), step = about.step * 2 ** t.level
+    const { n, edge } = shape, count = n * n, [rocks, low, high] = new Float32Array(data, 0, 4), step = about.step * 2 ** t.level
     let at = 16
     const take = (Type, k) => { const a = new Type(data, at, k); at += a.byteLength; return a }
     const drawn = take(Float32Array, count), z = t.level ? drawn : take(Float32Array, count), normal = take(Int16Array, 4 * count), corners = take(Float32Array, 9 * rocks), paint = take(Uint8Array, 4 * count), stone = take(Uint8Array, 12 * rocks)
@@ -31,21 +32,27 @@ const landscape = (() => {
       position[3 * i + 2] = drawn[from] - (i < count ? 0 : 3 * step)
       if (i >= count) for (let c = 0; c < 4; c++) { normals[4 * i + c] = normal[4 * from + c]; colours[4 * i + c] = paint[4 * from + c] }
     }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(position, 3))
-    g.setAttribute('normal', new THREE.BufferAttribute(normals, 4, true))
-    g.setAttribute('color', new THREE.BufferAttribute(colours, 4, true))
-    g.setIndex(index)
+    const attributes = { position: new THREE.BufferAttribute(position, 3), normal: new THREE.BufferAttribute(normals, 4, true), color: new THREE.BufferAttribute(colours, 4, true) }, lit = t.level < 3
     t.mesh = new THREE.Group()
-    t.mesh.add(new THREE.Mesh(g, material))
+    const add = (index, shadow) => {
+      const g = new THREE.BufferGeometry()
+      for (const name in attributes) g.setAttribute(name, attributes[name])
+      const m = new THREE.Mesh(g.setIndex(index), material)
+      m.castShadow = shadow
+      t.mesh.add(m)
+    }
+    if (lit) { add(shape.top, true); add(shape.rim, false) }         // the shadow of the rim would be a line on the ground
+    else add(shape.whole, false)
     if (rocks) {
       const r = new THREE.BufferGeometry()
       r.setAttribute('position', new THREE.BufferAttribute(corners, 3))
       r.setAttribute('color', new THREE.BufferAttribute(stone, 4, true))
       r.computeVertexNormals()
-      t.mesh.add(new THREE.Mesh(r, material))
+      const m = new THREE.Mesh(r, material)
+      m.castShadow = lit
+      t.mesh.add(m)
     }
-    for (const m of t.mesh.children) { m.frustumCulled = false; m.receiveShadow = true; m.castShadow = t.level < 3 }
+    for (const m of t.mesh.children) { m.frustumCulled = false; m.receiveShadow = true }
     t.mesh.position.set(t.j * t.size, t.i * t.size, 0)
     Object.assign(t, { z, ground: paint, low, high })
     group.add(t.mesh)
